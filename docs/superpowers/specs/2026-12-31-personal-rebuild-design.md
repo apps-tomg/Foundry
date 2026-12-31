@@ -1,6 +1,6 @@
 # Foundry personal rebuild: design
 
-Status: waiting for Tom's approval. Items marked **(my call)** are proposals Tom has not explicitly chosen.
+Status: approved by Tom on 31 December 2026. Items marked **(my call)** were proposals. Later additions are listed in `docs/HANDOVER.md`.
 
 ## Why
 
