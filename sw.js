@@ -1,4 +1,4 @@
-const CACHE_VERSION = "foundry-v26";
+const CACHE_VERSION = "foundry-v27";
 const APP_SHELL = [
   "./",
   "./index.html",

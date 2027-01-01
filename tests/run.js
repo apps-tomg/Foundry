@@ -341,10 +341,96 @@ tests['build expiry reminder'] = async t => {
   assert.doesNotMatch(await t.text(), /expires/);
 };
 
-tests['nothing overflows or overlaps at any iPhone size'] = async t => {
-  const problems = [];
-  for(const [width, height] of [[320, 568], [375, 667], [393, 852], [440, 956]]){
-    await t.open({ local: JSON.stringify(legacy({ machineSetups: { 'Leg Press': 'Seat 4', 'Seated Cable Row': 'Long handle, seat 6' } })), size: { width, height } });
+tests['edit a saved set, and undo it'] = async t => {
+  await t.open({ local: JSON.stringify(legacy()) });
+  const before = (await t.state()).sessions;
+  await t.tap('go', '[data-v=history]'); await t.tap('lift', '[data-n="Leg Press"]'); await t.tap('day'); await t.tap('editSaved');
+  await t.tap('savedSet', '[data-n="Leg Press"][data-i="1"]');
+  await t.tap('pad', '[data-w=w]'); for(const k of ['7', '5']) await t.tap('key', `[data-k="${k}"]`);
+  await t.tap('padDone');
+  assert.deepStrictEqual((await t.state()).sessions, before);          // nothing changes until Update
+  await t.tap('step', '[data-w=r][data-d="-1"]'); await t.tap('updateSaved');
+  let s = (await t.state()).sessions;
+  assert.deepStrictEqual(s[0].lifts['Leg Press'].sets, [{ w: 70, r: 12, rpe: 8 }, { w: 75, r: 11 }, { w: 70, r: 12 }]);
+  assert.deepStrictEqual(s[1], before[1]);
+  assert.strictEqual(s[0].volume, 70 * 24 + 75 * 11 + 45 * 12);
+  assert.strictEqual(JSON.parse(t.native[KEY]).sessions[0].lifts['Leg Press'].sets[1].w, 75);
+  await t.tap('undo');
+  assert.deepStrictEqual((await t.state()).sessions, before);
+  await t.reload();
+  assert.deepStrictEqual((await t.state()).sessions, before);
+};
+
+tests['delete a saved set, then the workout, with undo'] = async t => {
+  await t.open({ local: JSON.stringify(legacy()) });
+  const before = (await t.state()).sessions;
+  await t.tap('go', '[data-v=history]'); await t.tap('lift', '[data-n="Seated Cable Row"]'); await t.tap('day'); await t.tap('editSaved');
+  await t.tap('savedSet', '[data-n="Seated Cable Row"]'); await t.tap('deleteSavedSet');
+  assert.deepStrictEqual(Object.keys((await t.state()).sessions[0].lifts), ['Leg Press']);
+  await t.tap('undo');
+  assert.deepStrictEqual((await t.state()).sessions, before);
+  await t.page.evaluate(() => { const b = document.querySelector('[data-a=deleteSaved]'); b.click(); b.click(); });
+  assert.deepStrictEqual((await t.state()).sessions, [before[1]]);
+  await t.tap('undo');
+  assert.deepStrictEqual((await t.state()).sessions, before);
+};
+
+tests['deleting the last set removes the workout'] = async t => {
+  await t.open({ local: JSON.stringify(legacy()) });
+  const before = (await t.state()).sessions;
+  await t.tap('go', '[data-v=history]'); await t.tap('lift', '[data-n="Leg Extension"]'); await t.tap('day'); await t.tap('editSaved');
+  await t.tap('savedSet'); await t.tap('deleteSavedSet');
+  assert.deepStrictEqual((await t.state()).sessions, [before[0]]);
+  assert.strictEqual(await t.page.locator('#sheet .sheet').count(), 0);
+  await t.tap('undo');
+  assert.deepStrictEqual((await t.state()).sessions, before);
+};
+
+tests['edit and delete saved cardio, with undo'] = async t => {
+  await t.open({ local: JSON.stringify(legacy()) });
+  const before = (await t.state()).cardioSessions;
+  await t.tap('go', '[data-v=history]'); await t.tap('act'); await t.tap('day'); await t.tap('editSaved', '[data-k=cardioSessions]');
+  await t.tap('step', '[data-w=min][data-d="1"]'); await t.tap('updateSaved');
+  assert.deepStrictEqual((await t.state()).cardioSessions, [Object.assign({}, before[0], { minutes: 21 })]);
+  await t.tap('undo');
+  assert.deepStrictEqual((await t.state()).cardioSessions, before);
+  await t.tap('editSaved', '[data-k=cardioSessions]'); await t.tap('deleteSaved');
+  assert.strictEqual((await t.state()).cardioSessions.length, 0);
+  await t.tap('undo');
+  assert.deepStrictEqual((await t.state()).cardioSessions, before);
+};
+
+tests['editing history leaves a workout in progress alone'] = async t => {
+  await t.open({ local: JSON.stringify(legacy()) });
+  await t.tap('otherDay'); await t.tap('start'); await t.log(2); await t.tap('leave');
+  const active = (await t.state()).active;
+  await t.tap('go', '[data-v=history]'); await t.tap('lift', '[data-n="Leg Press"]'); await t.tap('day'); await t.tap('editSaved');
+  await t.tap('savedSet'); await t.tap('step', '[data-w=w][data-d="1"]'); await t.tap('updateSaved'); await t.tap('deleteSaved');
+  assert.deepStrictEqual((await t.state()).active, active);
+};
+
+tests['calendar tells lifting and cardio apart'] = async t => {
+  const noon = (d, h = 12) => `2027-01-${d}T${h}:00:00.000Z`, base = legacy();
+  await t.open({ now: '2027-01-20T12:00:00', local: JSON.stringify(legacy({ updatedAt: noon(19), sessions: [Object.assign({}, base.sessions[0], { date: noon('05') }), Object.assign({}, base.sessions[1], { date: noon('07') })],
+    cardioSessions: [Object.assign({}, base.cardioSessions[0], { date: noon('06') }), Object.assign({}, base.cardioSessions[0], { date: noon('07') })] })) });
+  await t.tap('go', '[data-v=history]');
+  const days = await t.page.locator('.cal button').evaluateAll(l => l.map(e => [e.textContent, e.getAttribute('aria-label').split(', ')[1], getComputedStyle(e, '::after').content !== 'none']));
+  assert.deepStrictEqual(days, [['5', 'workout', false], ['6', 'cardio', true], ['7', 'workout and cardio', true]]);
+};
+
+tests['text size follows the iPhone, within limits'] = async t => {
+  await t.open({ local: JSON.stringify(legacy()) });
+  const at = n => t.page.evaluate(n => { systemTextSize = () => n; fitText(); return parseFloat(getComputedStyle(document.documentElement).fontSize); }, n);
+  assert.deepStrictEqual([await at(17), await at(14), await at(19).then(Math.round), await at(53)], [16, 16, 18, 20.8]);
+  await t.page.evaluate(() => { systemTextSize = () => 17; document.dispatchEvent(new Event('visibilitychange')); });
+  assert.strictEqual(await t.page.evaluate(() => getComputedStyle(document.documentElement).fontSize), '16px');
+};
+
+// 17 is the iPhone's standard text size, 14 the smallest, and 53 the largest.
+for(const [width, height, text] of [[320, 568, 17], [375, 667, 17], [393, 852, 17], [440, 956, 17], [393, 852, 14], [320, 568, 53], [375, 667, 53], [393, 852, 53], [440, 956, 53]]){
+  tests[`layout at ${width}x${height}, text size ${text}`] = async t => {
+    const problems = [];
+    await t.open({ local: JSON.stringify(legacy({ machineSetups: { 'Leg Press': 'Seat 4', 'Seated Cable Row': 'Long handle, seat 6' } })), size: { width, height }, text });
     const check = async where => {
       const bad = await t.page.evaluate(() => {
         const out = [], w = innerWidth;
@@ -354,7 +440,7 @@ tests['nothing overflows or overlaps at any iPhone size'] = async t => {
           if(r.width && (r.left < -1 || r.right > w + 1)) out.push('off screen: ' + e.textContent.slice(0, 30));
           if(e.matches('button') && r.width && (r.height < 40)) out.push(`small target ${Math.round(r.height)}: ` + e.textContent.slice(0, 30));
         });
-        document.querySelectorAll('button,h1.month,.nowrap,.field').forEach(e => { if(e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push('cut off: ' + e.textContent.slice(0, 30)); });
+        document.querySelectorAll('button,h1.month,.nowrap,.count,.field').forEach(e => { if(e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push('cut off: ' + e.textContent.slice(0, 30)); });
         document.querySelectorAll('.foot button, nav button, .sheet > button').forEach(e => { const r = e.getBoundingClientRect(); if(r.width && r.bottom > innerHeight + 1) out.push('below screen: ' + e.textContent); });
         return out;
       });
@@ -362,15 +448,21 @@ tests['nothing overflows or overlaps at any iPhone size'] = async t => {
     };
     await check('today'); await t.tap('otherDay'); await t.tap('start'); await t.log(1, { keepRest: true }); await check('workout');
     const spill = await t.page.evaluate(() => { const p = document.querySelector('.page'); return p.scrollHeight - p.clientHeight; });
-    if(spill > 1 && height > 600) problems.push(`${width}x${height} workout needs scrolling by ${spill}px`);
+    if(spill > 1 && height > 600 && (text === 17 || height > 700)) problems.push(`${width}x${height} workout needs scrolling by ${spill}px`);
     await t.tap('change'); await check('change'); await t.tap('swap'); await check('picker'); await t.tap('closeSheet'); await t.tap('closeSheet');
     await t.tap('pad', '[data-w=w]'); await check('pad'); await t.tap('closeSheet'); await t.tap('leave'); await check('unfinished');
     for(const v of ['history', 'plan']){ await t.tap('go', `[data-v=${v}]`); await check(v); }
     await t.tap('editEx'); await check('editEx'); await t.tap('closeSheet'); await t.tap('settings'); await check('settings'); await t.tap('closeSheet');
     await t.tap('go', '[data-v=history]'); await t.tap('lift'); await check('lift');
-  }
-  assert.deepStrictEqual(problems, []);
-};
+    await t.tap('day'); await check('day'); await t.tap('editSaved'); await check('savedWorkout'); await t.tap('savedSet'); await check('savedSet');
+    await t.tap('closeSheet'); await t.tap('closeSheet'); await t.tap('closeSheet'); await t.tap('go', '[data-v=history]');
+    await t.tap('act'); await check('activity'); await t.tap('day'); await t.tap('editSaved'); await check('savedCardio');
+    await t.tap('closeSheet'); await t.tap('closeSheet'); await t.tap('go', '[data-v=today]'); await t.tap('discard'); await check('confirm');
+    await t.tap('closeSheet'); await t.tap('cardio'); await check('cardio');
+    assert.deepStrictEqual(problems, []);
+  };
+}
+
 
 // ---------- Harness ----------
 
@@ -383,6 +475,7 @@ class T {
     if(o.native !== undefined && o.native !== null) this.native[KEY] = o.native;
     this.ctx = await this.browser.newContext({ viewport: o.size || { width: 393, height: 852 }, hasTouch: true, serviceWorkers: 'block', reducedMotion: 'reduce' });
     await this.ctx.route(u => u.origin !== this.base, r => { this.errors.push('outside request: ' + r.request().url()); return r.abort(); });
+    if(o.text) await this.ctx.route('**/app.js', r => r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8').replace('function systemTextSize(){', `function systemTextSize(){ return ${o.text};`) }));
     if(o.built) await this.ctx.route('**/build-info.js', r => r.fulfill({ contentType: 'text/javascript', body: `const BUILD_DATE = '${o.built}';` }));
     await this.ctx.exposeFunction('__prefs', (op, key, value) => {
       if((op === 'get' && this.o.failGet) || (op === 'set' && this.o.failSet)) throw new Error('native store failed');
