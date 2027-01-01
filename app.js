@@ -201,11 +201,33 @@ function todayIndex(){
   return ui.dayPick !== null && ui.dayPick < n ? ui.dayPick : nextDayIndex();
 }
 
+function dayMinutes(day){
+  const sets = day.exercises.reduce((n, e) => n + e.sets, 0);
+  return sets ? Math.max(5, Math.round(sets * ((state.settings.restSeconds || 60) + 45) / 300) * 5) : 0;
+}
+
+// The PIN and today's plan, on the first open of each day. It stays out of the
+// way once training has started or is done, and never covers a screen in use.
+function dailySummary(){
+  const today = dateKey(new Date());
+  if(state.dailyShown === today || state.active || ui.sheet || ui.view === 'cardio') return;
+  if(state.sessions.some(s => dateKey(new Date(s.date)) === today)) return;
+  state.dailyShown = today;
+  ui.dayPick = null;
+  save();
+  if(ui.view !== 'today') go('today'); else render();
+  openSheet('daily');
+}
+function dailyRow(ex){
+  const last = liftHistory(ex.name)[0], top = last && topSet(last.sets), up = last && readyToGoUp(ex, last.sets, ex.sets);
+  const weight = up ? `${nextWeight(top.w, 1, ex.step)} ${WU()}` : top ? (top.w ? `${top.w} ${WU()}` : '') : ex.start && ex.start.w ? `${ex.start.w} ${WU()}` : 'New';
+  return `<div class="row"><span><b>${esc(ex.name)}</b><small>${up ? `Up from ${top.w} ${WU()}` : `${plural(ex.sets, 'set')}${ex.amrap ? ', ' : ' of '}${ex.amrap ? targetText(ex) : repsText(ex)}`}</small></span><strong${up ? ' class="up"' : ''}>${weight}</strong></div>`;
+}
+
 function viewToday(){
   if(state.active) return viewUnfinished();
   const days = state.plan.days, i = todayIndex(), day = days[i], other = days[(i + 1) % days.length];
-  const left = buildDaysLeft(), sets = day.exercises.reduce((n, e) => n + e.sets, 0);
-  const mins = Math.max(5, Math.round(sets * ((state.settings.restSeconds || 60) + 45) / 300) * 5);
+  const left = buildDaysLeft(), mins = dayMinutes(day);
   return `<main class="page">
     <header class="top"><div><span class="muted">${dateText(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })}</span><h1>${esc(day.name)}</h1></div>
       ${days.length > 1 ? `<button type="button" class="pill" data-a="otherDay">${esc(other.name)} instead</button>` : ''}</header>
@@ -213,7 +235,7 @@ function viewToday(){
     ${blockRow(false)}
     ${left !== null && left <= 14 ? `<p class="note">${left > 0 ? `This TestFlight build expires in ${plural(left, 'day')}.` : 'This TestFlight build has expired.'} Run a new build to keep using Foundry.</p>` : ''}
     <section>
-      <div class="bar small muted"><span>${plural(day.exercises.length, 'exercise')}${sets ? `, about ${mins} min` : ''}</span><span>Last time</span></div>
+      <div class="bar small muted"><span>${plural(day.exercises.length, 'exercise')}${mins ? `, about ${mins} min` : ''}</span><span>Last time</span></div>
       <div class="rows lead">${day.exercises.map(ex => {
         const h = liftHistory(ex.name)[0];
         return `<div class="row"><span><b>${esc(ex.name)}</b><small>${plural(ex.sets, 'set')}${ex.amrap ? ', ' + targetText(ex) : ' of ' + repsText(ex)}</small></span><strong>${h ? topText(h.sets) : `<span class="muted">${ex.start && ex.start.w ? `${ex.start.w} ${WU()}` : 'New'}</span>`}</strong></div>`;
@@ -539,6 +561,15 @@ const SHEETS = {
       <div class="field"><span>Position</span><span class="set"><button type="button" class="pill" data-a="moveEx" data-d="-1"${i ? '' : ' disabled style="opacity:.35"'}>Up</button><button type="button" class="pill" data-a="moveEx" data-d="1"${i < list.length - 1 ? '' : ' disabled style="opacity:.35"'}>Down</button></span></div>
       <div class="field" style="padding:0.75rem 0"><input type="text" id="setup" data-i="setup" data-n="${esc(ex.name)}" value="${esc(state.machineSetups[ex.name] || '')}" maxlength="60" placeholder="Machine setting, such as Seat 4" aria-label="Machine setting" autocomplete="off"></div></div>
       <button type="button" class="main slim" data-a="closeSheet">Done</button><button type="button" class="quiet muted" data-a="removeEx">Remove from ${esc(planDay().name)}</button>`;
+  },
+
+  daily: () => {
+    const day = state.plan.days[todayIndex()], b = currentBlock(), week = b ? blockWeek(b, Date.now()) : 0, mins = dayMinutes(day);
+    return `${state.settings.gymPin ? `<p class="pin" aria-label="Gym PIN ${state.settings.gymPin.split('').join(' ')}">${pinText()}</p>` : ''}
+    <div><h2>Today: ${esc(day.name)}</h2><p class="muted">${week >= 1 && week <= BLOCK_WEEKS ? `${blockTitle(b)}. ` : ''}${plural(day.exercises.length, 'exercise')}${mins ? `, about ${mins} min` : ''}</p></div>
+    <div class="scroll"><div class="rows">${day.exercises.map(dailyRow).join('')}</div></div>
+    ${day.exercises.length ? '<button type="button" class="main slim" data-a="start">Start</button>' : ''}
+    ${state.settings.gymPin ? '<button type="button" class="quiet" data-a="closeSheet">Close</button>' : '<div class="split"><button type="button" class="quiet" data-a="editPin">Add gym PIN</button><button type="button" class="quiet" data-a="closeSheet">Close</button></div>'}`;
   },
 
   pin: () => `<h2>Gym PIN</h2><p class="pin" aria-label="${state.settings.gymPin.split('').join(' ')}">${pinText()}</p><button type="button" class="main slim" data-a="closeSheet">Done</button>`,
@@ -1041,6 +1072,7 @@ document.addEventListener('visibilitychange', () => {
   if(!state) return;
   if(document.visibilityState === 'hidden'){ if(state.active || entryTimer) save(); return; }
   if(ui.view === 'today') render(); else tickRest();
+  dailySummary();
 });
 window.addEventListener('pagehide', () => { if(state && (state.active || entryTimer)) save(); });
 
@@ -1056,6 +1088,7 @@ async function boot(){
   }
   if(state.active && !state.active.cursor) moveOn();
   render();
+  dailySummary();
   if(!restTimer) restTimer = setInterval(tickRest, 250);
 }
 boot();

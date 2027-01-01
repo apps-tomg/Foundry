@@ -552,6 +552,46 @@ tests['join two lifts, use the shared history, and separate them'] = async t => 
   assert.match(await t.text(), /Chest Press Machine/);
 };
 
+const wake = t => t.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+tests['daily summary: PIN and plan, once a day, also when left open overnight'] = async t => {
+  const data = legacy(); data.settings.gymPin = '01234567';
+  await t.open({ daily: true, now: '2027-01-20T07:00:00', local: JSON.stringify(Object.assign(data, { blocks: [{ id: 'b', start: '2027-01-18' }] })) });
+  const day = await t.page.evaluate(() => state.plan.days[todayIndex()].name), first = await t.sheet();
+  assert.match(first, /0123 4567/); assert.ok(first.includes('Today: ' + day)); assert.match(first, /Week 1 of 5/);
+  await t.tap('closeSheet');
+  await wake(t); assert.strictEqual(await t.sheet(), '');
+  await t.reload(); assert.strictEqual(await t.sheet(), '');
+  await t.tap('go', '[data-v=history]');
+  await t.page.clock.setSystemTime(new Date('2027-01-21T07:00:00'));
+  await wake(t); assert.match(await t.sheet(), /0123 4567/);
+  await t.tap('start'); assert.strictEqual((await t.state()).active.dayName, day);
+};
+
+tests['daily summary: shows what goes up, and offers to add a PIN'] = async t => {
+  await t.open({ daily: true, local: JSON.stringify(legacy()) });
+  await t.page.evaluate(() => {
+    const e = state.plan.days[todayIndex()].exercises[0];
+    state.sessions[0].lifts[e.name] = { sets: Array.from({ length: e.sets }, () => ({ w: 40, r: e.repsMax || e.reps })), note: '' };
+    window.__next = `${nextWeight(40, 1, e.step)} kg`; renderSheet();
+  });
+  const text = await t.sheet(); assert.match(text, /Up from 40 kg/); assert.ok(text.includes(await t.page.evaluate(() => window.__next)));
+  await t.tap('editPin'); await t.page.fill('#gymPin', '12345678'); await t.tap('closeSheet');
+  assert.match(await t.sheet(), /1234 5678/);
+};
+
+tests['daily summary: never covers a workout, or shows after training'] = async t => {
+  await t.open({ daily: true, now: '2027-01-20T12:00:00', local: JSON.stringify(legacy()) });
+  await t.tap('start'); await t.log(1);
+  await t.page.clock.setSystemTime(new Date('2027-01-21T00:30:00'));
+  await wake(t); assert.strictEqual(await t.sheet(), '');
+  await t.reload(); assert.strictEqual(await t.sheet(), '');
+  await t.tap('resume'); await t.tap('leave'); await t.tap('finish');
+  assert.strictEqual((await t.state()).sessions.length, 3);
+  await t.page.evaluate(() => { state.sessions[0].date = new Date().toISOString(); state.dailyShown = null; save(); });
+  await t.reload(); assert.strictEqual(await t.sheet(), '');
+};
+
 // 17 is the iPhone's standard text size, 14 the smallest, and 53 the largest.
 for(const [width, height, text] of [[320, 568, 17], [375, 667, 17], [393, 852, 17], [440, 956, 17], [393, 852, 14], [320, 568, 53], [375, 667, 53], [393, 852, 53], [440, 956, 53]]){
   tests[`layout at ${width}x${height}, text size ${text}`] = async t => {
@@ -573,6 +613,7 @@ for(const [width, height, text] of [[320, 568, 17], [375, 667, 17], [393, 852, 1
       bad.forEach(b => problems.push(`${width}x${height} ${where}: ${b}`));
     };
     await t.page.evaluate(() => { state.settings.gymPin = '12345678'; render(); });
+    await t.page.evaluate(() => { state.dailyShown = null; dailySummary(); }); await check('daily'); await t.tap('closeSheet');
     await check('today'); await t.tap('pin'); await check('pin'); await t.tap('closeSheet'); await t.tap('otherDay'); await t.tap('start'); await t.log(1, { keepRest: true }); await check('workout');
     const spill = await t.page.evaluate(() => { const p = document.querySelector('.page'); return p.scrollHeight - p.clientHeight; });
     if(spill > 1 && height > 600 && (text === 17 || height > 700)) problems.push(`${width}x${height} workout needs scrolling by ${spill}px`);
@@ -632,7 +673,7 @@ class T {
     if(o.now) await this.page.clock.install({ time: new Date(o.now) });
     await this.load();
   }
-  async load(){ await this.page.goto(this.base + '/index.html'); await this.page.waitForSelector('#app .foot'); }
+  async load(){ await this.page.goto(this.base + '/index.html'); await this.page.waitForSelector('#app .foot'); if(!this.o.daily) await this.page.evaluate(() => { if(ui.sheet && ui.sheet.type === 'daily') closeSheet(); }); }
   async reload(o = {}){
     // Leave through a blank page of the same origin, like a killed and reopened app.
     if(o.evict) await this.page.evaluate(() => { Storage.prototype.setItem = () => {}; saveState = () => true; });

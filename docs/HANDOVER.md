@@ -15,6 +15,7 @@ Both old "Fix first" items are resolved by the rebuild. Every logged set is save
 - **Calendar.** A filled day is lifting, and a line under the date is cardio. A day can have both.
 - **Build files** are kept for 3 days.
 - **Gym PIN.** Set in Settings, stored in `state.settings.gymPin`, and shown from a button on Today and the finished screen. Never put the real PIN in the repo.
+- **Daily summary.** The PIN and the day's plan open by themselves on the first open of each day (`dailySummary()`). Skipped during a workout, or once one is logged that day. Tom asked for this, so it is the one exception to showing no prompts.
 - **5-week blocks.** `state.blocks` holds only an id and a start date (a Monday). The table and summary are worked out from saved workouts each time, so moving or deleting a block never changes a workout.
 - **Joined lifts.** `state.joined` maps a lift's name to the name it is shown under. Saved workouts keep their original names, so separating is always possible. Use `liftHistory()` and `liftName()`, never `session.lifts[name]`, to look up history.
 - **Forgotten sets.** A saved workout can gain a set or an exercise from its edit sheet. Its date still cannot be changed.
