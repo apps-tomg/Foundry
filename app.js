@@ -6,7 +6,7 @@ const app = document.getElementById('app');
 const sheetEl = document.getElementById('sheet');
 
 // Screen state only. Anything worth keeping belongs in `state`.
-const ui = { view: 'today', dayPick: null, planDay: 0, month: null, lift: null, activity: null, allLifts: false, sheet: null, editSet: null, done: null };
+const ui = { view: 'today', dayPick: null, planDay: 0, month: null, lift: null, liftBack: 'history', blockAt: null, activity: null, allLifts: false, sheet: null, editSet: null, done: null };
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const round2 = n => Math.round(n * 100) / 100;
@@ -140,7 +140,7 @@ function wakeAudio(){
 // ---------- Shared pieces ----------
 
 function nav(){
-  const on = { lift: 'history', activity: 'history' }[ui.view] || ui.view;
+  const on = { lift: 'history', activity: 'history', block: 'history' }[ui.view] || ui.view;
   return `<nav aria-label="Main">${[['today', 'Today'], ['history', 'History'], ['plan', 'Plan']].map(([v, t]) =>
     `<button type="button" data-a="go" data-v="${v}"${on === v ? ' aria-current="page"' : ''}>${icon(v, 26)}${t}</button>`).join('')}</nav>`;
 }
@@ -167,6 +167,12 @@ function repsText(ex){ return ex.amrap ? 'max' : ex.repsMax > ex.reps ? `${ex.re
 function targetText(ex){ return ex.amrap ? 'as many as you can' : `${ex.repsMax > ex.reps ? `${ex.reps} to ${ex.repsMax}` : ex.reps} reps`; }
 function stepText(step){ return step === 'stack' ? 'Next plate' : `${step || defaultStep()} ${WU()}`; }
 function topText(sets){ const t = topSet(sets); return t.w ? `${t.w} ${WU()}` : plural(t.r, 'rep'); }
+
+// Shown only once a PIN is saved. It lives in state.settings, never in the code.
+function withPin(button){
+  return state.settings.gymPin ? `<div class="split">${button}<button type="button" class="quiet" data-a="pin">Gym PIN</button></div>` : button;
+}
+function pinText(){ const p = state.settings.gymPin; return p.length === 8 ? p.slice(0, 4) + ' ' + p.slice(4) : p; }
 
 // ---------- Today ----------
 
@@ -204,6 +210,7 @@ function viewToday(){
     <header class="top"><div><span class="muted">${dateText(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })}</span><h1>${esc(day.name)}</h1></div>
       ${days.length > 1 ? `<button type="button" class="pill" data-a="otherDay">${esc(other.name)} instead</button>` : ''}</header>
     ${weekStrip()}
+    ${blockRow(false)}
     ${left !== null && left <= 14 ? `<p class="note">${left > 0 ? `This TestFlight build expires in ${plural(left, 'day')}.` : 'This TestFlight build has expired.'} Run a new build to keep using Foundry.</p>` : ''}
     <section>
       <div class="bar small muted"><span>${plural(day.exercises.length, 'exercise')}${sets ? `, about ${mins} min` : ''}</span><span>Last time</span></div>
@@ -214,7 +221,7 @@ function viewToday(){
     </section>
   </main>
   <div class="foot">${day.exercises.length ? '<button type="button" class="main" data-a="start">Start</button>' : '<button type="button" class="main" data-a="go" data-v="plan">Open Plan</button>'}
-    <button type="button" class="quiet" data-a="cardio">Log cardio</button></div>${nav()}`;
+    ${withPin('<button type="button" class="quiet" data-a="cardio">Log cardio</button>')}</div>${nav()}`;
 }
 
 function viewUnfinished(){
@@ -274,7 +281,7 @@ function viewDone(){
   const n = Object.values(ui.done.lifts).reduce((c, l) => c + l.sets.length, 0);
   const mins = Math.round((ui.done.durationSeconds || 0) / 60);
   return `<main class="page"><div class="finished"><b>${n}</b><h1 class="sm">${n === 1 ? 'set' : 'sets'} done. Session saved.</h1>${mins ? `<p class="muted">${mins} min</p>` : ''}</div></main>
-    <div class="foot last"><button type="button" class="main" data-a="go" data-v="history">See history</button><button type="button" class="quiet" data-a="go" data-v="today">Done</button></div>`;
+    <div class="foot last"><button type="button" class="main" data-a="go" data-v="history">See history</button>${withPin('<button type="button" class="quiet" data-a="go" data-v="today">Done</button>')}</div>`;
 }
 
 // ---------- Cardio ----------
@@ -342,12 +349,13 @@ function viewHistory(){
   const m = ui.month, inMonth = s => { const d = new Date(s.date); return d.getFullYear() === m.y && d.getMonth() === m.m; };
   const lifts = state.sessions.filter(inMonth).length, cardio = state.cardioSessions.filter(inMonth).length;
   const isNow = m.y === now.getFullYear() && m.m === now.getMonth();
-  const names = [...new Set(state.sessions.flatMap(s => Object.keys(s.lifts).filter(n => s.lifts[n].sets.length)))];
+  const names = [...new Set(state.sessions.flatMap(s => Object.keys(s.lifts).filter(n => s.lifts[n].sets.length).map(liftName)))];
   const shown = ui.allLifts ? names : names.slice(0, 8), acts = [...new Set(state.cardioSessions.map(s => s.activity))];
   return `<main class="page">
     <header class="top"><div><span class="muted">${plural(lifts, 'workout')}${cardio ? `, ${cardio} cardio` : ''}</span><h1 class="month">${new Date(m.y, m.m, 1).toLocaleDateString('en-GB', m.y === now.getFullYear() ? { month: 'long' } : { month: 'short', year: 'numeric' })}</h1></div>
       <div style="flex-direction:row;gap:0.5rem"><button type="button" class="round" data-a="month" data-d="-1" aria-label="Previous month">${icon('back', 20)}</button><button type="button" class="round" data-a="month" data-d="1" aria-label="Next month"${isNow ? ' disabled style="opacity:.35"' : ''}>${icon('next', 20)}</button></div></header>
     ${calendar()}
+    ${blockRow(true)}
     ${names.length ? `<section><h2>Your lifts</h2><div class="rows lead">${shown.map(n => {
       const s = liftSummary(n);
       return `<button type="button" class="row" data-a="lift" data-n="${esc(n)}"><span><b>${esc(n)}</b><small>${s.text}</small></span>${trend(s.vals)}<strong>${topText(s.h[s.h.length - 1].sets)}</strong></button>`;
@@ -363,10 +371,11 @@ function bars(items){
   const vals = items.map(x => x.v), min = Math.min(...vals), span = Math.max(...vals) - min;
   return `<div class="bars">${items.map(x => `<div><b>${esc(x.t)}</b><i style="height:${(span ? 60 + 105 * (x.v - min) / span : 110) / 16}rem"></i><small>${dateText(x.d, { day: 'numeric', month: 'short' })}</small></div>`).join('')}</div>`;
 }
-const backBar = `<button type="button" class="quiet muted" data-a="go" data-v="history" style="align-self:flex-start;display:flex;align-items:center;gap:0.375rem">${icon('back', 20)}History</button>`;
+const backTo = (view, label) => `<button type="button" class="quiet muted" data-a="go" data-v="${view}" style="align-self:flex-start;display:flex;align-items:center;gap:0.375rem">${icon('back', 20)}${label}</button>`;
+const backBar = backTo('history', 'History');
 
 function liftAdvice(name, last){
-  const ex = planExercise(name), top = topSet(last.sets);
+  const ex = plannedLift(name), top = topSet(last.sets);
   if(!ex) return '';
   if(ex.amrap || !top.w) return ` Beat ${plural(top.r, 'rep')} next time.`;
   const up = `${nextWeight(top.w, 1, ex.step)} ${WU()}`;
@@ -374,12 +383,57 @@ function liftAdvice(name, last){
 }
 
 function viewLift(){
-  const s = liftSummary(ui.lift), all = liftHistory(ui.lift);
-  return `<main class="page">${backBar}<h1 class="sm">${esc(ui.lift)}</h1>
+  const s = liftSummary(ui.lift), all = liftHistory(ui.lift), others = joinedTo(ui.lift);
+  return `<main class="page">${ui.liftBack === 'block' ? backTo('block', '5-week block') : backBar}<h1 class="sm">${esc(ui.lift)}</h1>
     <p style="font-size:1.125rem">${s.text}.${esc(liftAdvice(ui.lift, all[0]))}</p>
     ${bars(s.h.slice(-5).map(x => { const t = topSet(x.sets); return { v: s.weighted ? t.w : t.r, t: s.weighted ? t.w : t.r, d: x.date }; }))}
     <div class="rows lead">${all.slice(0, 30).map(x => `<button type="button" class="row" data-a="day" data-t="${new Date(x.date).getTime()}"><span><b>${esc(setsText(x.sets))}</b><small>${dateText(x.date, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</small>${x.note ? `<small>${esc(x.note)}</small>` : ''}</span></button>`).join('')}</div>
     ${infoFor(ui.lift) ? `<button type="button" class="ring" data-a="how" data-n="${esc(ui.lift)}">How to do it</button>` : ''}
+    ${others.length ? `<p class="muted">Includes ${esc(others.join(', '))}.</p>` : ''}
+    <div class="split" style="${others.length ? '' : 'grid-template-columns:1fr'}"><button type="button" class="quiet" data-a="join">Join another lift</button>${others.length ? '<button type="button" class="quiet muted" data-a="separate">Separate</button>' : ''}</div>
+  </main>${nav()}`;
+}
+
+// ---------- 5-week block ----------
+
+function blockTitle(b){
+  const week = blockWeek(b, Date.now());
+  if(week < 1) return `Starts ${dateText(blockStart(b))}`;
+  return week > BLOCK_WEEKS ? 'Block finished' : `Week ${week} of ${BLOCK_WEEKS}`;
+}
+// Today shows this only while a block is running or has just finished.
+function blockRow(always){
+  const b = currentBlock(), week = b && blockWeek(b, Date.now());
+  if(!always && (!b || week < 1 || week > BLOCK_WEEKS + 2)) return '';
+  const text = !b ? 'Compare each lift week by week' : week > BLOCK_WEEKS ? 'See what went up' : 'See each lift week by week';
+  return `<button type="button" class="row block" data-a="block"><span><b>${b ? blockTitle(b) : '5-week block'}</b><small>${text}</small></span>${icon('next', 20)}</button>`;
+}
+
+function blockSummaryView(b){
+  const all = blockSummary(b), group = (title, list) => list.length ? `<section><h2>${title}</h2><div class="rows lead">${list.map(l =>
+    `<button type="button" class="row" data-a="lift" data-n="${esc(l.name)}"><span><b>${esc(l.name)}</b>${l.notes.map(n => `<small>Week ${n.week}: ${esc(n.text)}</small>`).join('')}</span>${l.change && l.change.dir ? `<strong>${l.change.text}</strong>` : ''}</button>`).join('')}</div></section>` : '';
+  return group('Went up', all.filter(l => l.change && l.change.dir > 0)) + group('Stayed level', all.filter(l => l.change && !l.change.dir))
+    + group('Went down', all.filter(l => l.change && l.change.dir < 0)) + group('Logged in one week only', all.filter(l => !l.change));
+}
+
+function viewBlock(){
+  const list = state.blocks, at = ui.blockAt === null ? list.length - 1 : Math.min(ui.blockAt, list.length - 1), b = list[at];
+  const startButton = '<button type="button" class="main" data-a="newBlock">Start a 5-week block</button>';
+  if(!b) return `<main class="page">${backBar}<h1 class="sm">5-week block</h1><p style="font-size:1.125rem">See your best set for each exercise, week by week. It fills itself in from the workouts you log.</p>${startButton}</main>${nav()}`;
+  const now = blockWeek(b, Date.now()), done = now > BLOCK_WEEKS, latest = at === list.length - 1, start = blockStart(b), days = blockTable(b);
+  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7 * BLOCK_WEEKS - 1);
+  return `<main class="page">${backBar}
+    <header class="top wrap"><div><span class="muted">${dateText(start, { day: 'numeric', month: 'short' })} to ${dateText(end, { day: 'numeric', month: 'short', year: 'numeric' })}</span><h1 class="sm">${blockTitle(b)}</h1></div>
+      ${list.length > 1 ? `<div style="flex-direction:row;gap:0.5rem"><button type="button" class="round" data-a="blockAt" data-i="${at - 1}" aria-label="Previous block"${at ? '' : ' disabled style="opacity:.35"'}>${icon('back', 20)}</button><button type="button" class="round" data-a="blockAt" data-i="${at + 1}" aria-label="Next block"${latest ? ' disabled style="opacity:.35"' : ''}>${icon('next', 20)}</button></div>` : ''}</header>
+    ${done && latest ? startButton : ''}
+    ${done ? blockSummaryView(b) : ''}
+    ${days.length ? days.map(d => `<section><h2>${esc(d.name)}</h2><div class="weeks" aria-hidden="true">${Array.from({ length: BLOCK_WEEKS }, (_, i) => `<small${i + 1 === now ? ' class="now"' : ''}>W${i + 1}</small>`).join('')}</div>
+      ${d.rows.map(r => {
+        const c = blockChange(r.weeks);
+        return `<button type="button" class="lane" data-a="lift" data-n="${esc(r.name)}"${liftHistory(r.name).length ? '' : ' disabled'}><span class="bar"><b>${esc(r.name)}</b>${c ? `<span class="small nowrap${c.dir > 0 ? ' up' : ' muted'}">${c.text}</span>` : ''}</span>
+          <span class="weeks">${r.weeks.map((x, i) => `<span class="cell${x ? ' on' : ''}${i + 1 === now ? ' now' : ''}" role="img" aria-label="Week ${i + 1}: ${x ? setText(x, r.name) : 'not logged'}">${x ? (x.w || !BODYWEIGHT_EXERCISES.has(r.name) ? `<b>${x.w}</b>&times; ${x.r}` : `<b>${x.r}</b>${x.r === 1 ? 'rep' : 'reps'}`) : ''}</span>`).join('')}</span></button>`;
+      }).join('')}</section>`).join('') : '<p class="muted">Nothing was logged in this block.</p>'}
+    ${latest ? '<button type="button" class="quiet muted" data-a="editBlock">Move or delete this block</button>' : ''}
   </main>${nav()}`;
 }
 
@@ -431,7 +485,7 @@ const SHEETS = {
     <button type="button" class="main slim" data-a="closeSheet">Back to workout</button>
     <button type="button" class="quiet" style="min-height:2.5rem" data-a="finishEarly">Finish workout now</button>`,
 
-  picker: s => `<h2>${esc(s.title)}</h2><input type="search" id="q" data-i="q" value="${esc(s.q || '')}" placeholder="Search or type a new name" aria-label="Search exercises" autocomplete="off">
+  picker: s => `<h2>${esc(s.title)}</h2><input type="search" id="q" data-i="q" value="${esc(s.q || '')}" placeholder="${s.kind === 'lifts' ? 'Search your lifts' : 'Search or type a new name'}" aria-label="Search exercises" autocomplete="off">
     <div class="scroll" id="results" style="height:46vh">${pickerResults(s)}</div><button type="button" class="quiet" data-a="closeSheet">Cancel</button>`,
 
   pad: s => `<div class="padval" id="padval">${esc(s.text || '0')} <small>${esc(s.unit)}</small></div>
@@ -457,12 +511,19 @@ const SHEETS = {
   },
 
   savedWorkout: s => `<div><h2>${esc(s.item.day)}</h2><p class="muted">${dateText(s.item.date, { weekday: 'long', day: 'numeric', month: 'long' })}. Tap a set to change it.</p></div>
-    <div class="scroll">${Object.entries(s.item.lifts).filter(([, l]) => l.sets.length).map(([n, l]) => `<div style="border-top:1px solid var(--line);padding:0.75rem 0;display:flex;flex-direction:column;gap:0.5rem"><b>${esc(n)}</b><div class="chips">${l.sets.map((x, i) => `<button type="button" class="pill" data-a="savedSet" data-n="${esc(n)}" data-i="${i}" aria-label="${esc(n)}, set ${i + 1}, ${setText(x, n)}">${setText(x, n)}</button>`).join('')}</div></div>`).join('')}</div>
-    <button type="button" class="main slim" data-a="closeSheet">Done</button><button type="button" class="quiet muted" data-a="deleteSaved">Delete workout</button>`,
+    <div class="scroll">${Object.entries(s.item.lifts).filter(([, l]) => l.sets.length).map(([n, l]) => `<div style="border-top:1px solid var(--line);padding:0.75rem 0;display:flex;flex-direction:column;gap:0.5rem"><b>${esc(n)}</b><div class="chips">${l.sets.map((x, i) => `<button type="button" class="pill" data-a="savedSet" data-n="${esc(n)}" data-i="${i}" aria-label="${esc(n)}, set ${i + 1}, ${setText(x, n)}">${setText(x, n)}</button>`).join('')}<button type="button" class="pill muted" data-a="addSavedSet" data-n="${esc(n)}" aria-label="Add a set to ${esc(n)}">Add set</button></div></div>`).join('')}</div>
+    <button type="button" class="main slim" data-a="closeSheet">Done</button><div class="split"><button type="button" class="quiet" data-a="addSavedLift">Add exercise</button><button type="button" class="quiet muted" data-a="deleteSaved">Delete workout</button></div>`,
 
   savedSet: s => `<div><h2>${esc(s.name)}</h2><p class="muted">Set ${s.idx + 1}</p></div>
     <div class="scroll"><div class="steps">${stepper('w', s.draft.w, WU(), 'weight')}${stepper('r', s.draft.r, 'reps', 'reps')}</div></div>
-    <button type="button" class="main slim" data-a="updateSaved">Update set</button><div class="split"><button type="button" class="quiet muted" data-a="deleteSavedSet">Delete set</button><button type="button" class="quiet" data-a="closeSheet">Cancel</button></div>`,
+    <button type="button" class="main slim" data-a="updateSaved">${s.isNew ? 'Add set' : 'Update set'}</button>${s.isNew ? '<button type="button" class="quiet" data-a="closeSheet">Cancel</button>' : '<div class="split"><button type="button" class="quiet muted" data-a="deleteSavedSet">Delete set</button><button type="button" class="quiet" data-a="closeSheet">Cancel</button></div>'}`,
+
+  newBlock: () => `<div><h2>Start a 5-week block</h2><p class="muted">Weeks run Monday to Sunday. Workouts already logged in those weeks are included.</p></div>
+    <button type="button" class="main slim" data-a="startBlock" data-w="0">This week, from ${dateText(mondayOf(Date.now()), { day: 'numeric', month: 'short' })}</button><button type="button" class="ring" data-a="startBlock" data-w="1">Next week, from ${dateText(mondayOf(Date.now(), 1), { day: 'numeric', month: 'short' })}</button><button type="button" class="quiet" data-a="closeSheet">Cancel</button>`,
+
+  editBlock: () => `<div><h2>Move this block</h2><p class="muted">Your workouts stay as they are.</p></div>
+    <div class="field"><span>Starts</span><span class="set"><button type="button" class="round" data-a="moveBlock" data-d="-1" aria-label="A week earlier">&minus;</button><b style="min-width:4.5rem">${dateText(blockStart(currentBlock()), { day: 'numeric', month: 'short' })}</b><button type="button" class="round" data-a="moveBlock" data-d="1" aria-label="A week later">+</button></span></div>
+    <button type="button" class="main slim" data-a="closeSheet">Done</button><button type="button" class="quiet muted" data-a="deleteBlock">Delete this block</button>`,
 
   savedCardio: s => `<div><h2>${esc(s.item.activity)}</h2><p class="muted">${dateText(s.item.date, { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
     <div class="scroll"><div class="steps">${stepper('min', s.draft.minutes, 'minutes', 'time')}${usesCalories(s.item.activity) ? stepper('cal', s.draft.calories, 'calories, optional', 'calories') : stepper('dist', s.draft.distance, 'metres, optional', 'distance')}</div></div>
@@ -480,6 +541,10 @@ const SHEETS = {
       <button type="button" class="main slim" data-a="closeSheet">Done</button><button type="button" class="quiet muted" data-a="removeEx">Remove from ${esc(planDay().name)}</button>`;
   },
 
+  pin: () => `<h2>Gym PIN</h2><p class="pin" aria-label="${state.settings.gymPin.split('').join(' ')}">${pinText()}</p><button type="button" class="main slim" data-a="closeSheet">Done</button>`,
+
+  editPin: () => `<div><h2>Gym PIN</h2><p class="muted">Saved on this phone, and in any backup you make.</p></div><input type="text" inputmode="numeric" id="gymPin" data-i="gymPin" value="${esc(state.settings.gymPin || '')}" maxlength="12" placeholder="Your PIN" aria-label="Gym PIN" autocomplete="off"><button type="button" class="main slim" data-a="closeSheet">Done</button>`,
+
   editDay: () => `<h2>Edit day</h2><input type="text" id="dayName" data-i="dayName" value="${esc(planDay().name)}" maxlength="24" aria-label="Day name" autocomplete="off"><button type="button" class="main slim" data-a="closeSheet">Done</button>${state.plan.days.length > 1 ? '<button type="button" class="quiet muted" data-a="deleteDay">Delete this day</button>' : ''}`,
 
   settings: () => {
@@ -489,6 +554,7 @@ const SHEETS = {
       <div class="field"><span>Alert when rest ends</span><button type="button" class="pill" data-a="alert" aria-pressed="${!!s.notifyRest}">${s.notifyRest ? 'On' : 'Off'}</button></div>
       <div class="field"><span>Weight step</span><span class="set"><button type="button" class="round" data-a="stepLen" data-d="-1" aria-label="Smaller step">&minus;</button><b>${defaultStep()} ${WU()}</b><button type="button" class="round" data-a="stepLen" data-d="1" aria-label="Bigger step">+</button></span></div>
       <div class="field"><span>Units<br><small class="muted small">Changes the label, not saved numbers</small></span><span class="set"><button type="button" class="pill" data-a="units" data-u="kg" aria-pressed="${WU() === 'kg'}">kg</button><button type="button" class="pill" data-a="units" data-u="lb" aria-pressed="${WU() === 'lb'}">lb</button></span></div>
+      <div class="field"><span>Gym PIN<br><small class="muted small">${s.gymPin ? 'Shown from Today' : 'Adds a button to Today'}</small></span><button type="button" class="pill" data-a="editPin">${s.gymPin ? 'Change' : 'Add'}</button></div>
       <div class="field"><span>Back up<br><small class="muted small">${state.lastBackupAt ? `Last backup ${dateText(state.lastBackupAt)}` : 'Not backed up yet'}</small></span><button type="button" class="pill" data-a="backup">Save a copy</button></div>
       <div class="field"><span>Load a backup or plan</span><button type="button" class="pill" data-a="restore">Choose file</button></div>
       ${ui.hasSafety ? '<div class="field"><span>Data from before the rebuild</span><button type="button" class="pill" data-a="oldData">Restore</button></div>' : ''}
@@ -500,6 +566,7 @@ const SHEETS = {
 // Exercises: the same muscle first, then everything else. Cardio: activities.
 function pickerItems(s){
   if(s.kind === 'cardio') return [...new Set([...state.cardioSessions.map(x => x.activity), ...CARDIO_ACTIVITIES])].filter(n => n !== 'Custom').map(name => ({ name }));
+  if(s.kind === 'lifts') return [...new Set(state.sessions.flatMap(x => Object.keys(x.lifts)).concat(state.plan.days.flatMap(x => x.exercises.map(e => e.name))).map(liftName))].filter(n => n !== s.not).map(name => ({ name }));
   const lib = exerciseLibrary(), known = new Set(lib.map(e => e.name));
   state.plan.days.forEach(d => d.exercises.forEach(e => { if(!known.has(e.name)){ known.add(e.name); lib.push({ name: e.name, muscle: e.muscle }); } }));
   return lib.filter(e => e.muscle === s.muscle).concat(lib.filter(e => e.muscle !== s.muscle)).filter(e => e.name !== s.not);
@@ -509,7 +576,7 @@ function pickerResults(s){
   const hits = pickerItems(s).filter(e => words.every(w => e.name.toLowerCase().includes(w)));
   const exact = hits.some(e => e.name.toLowerCase() === q.toLowerCase());
   return `<div class="rows lead">${hits.map(e => `<button type="button" class="row" style="min-height:3.375rem;padding:0.5rem 0" data-a="pick" data-n="${esc(e.name)}" data-m="${esc(e.muscle || '')}"><span><b>${esc(e.name)}</b></span><small class="muted">${esc(e.muscle || '')}</small></button>`).join('')}
-    ${q && !exact ? `<button type="button" class="row" data-a="pick" data-n="${esc(q)}" data-m="${esc(s.muscle || 'core')}"><span><b>Add "${esc(q)}"</b></span></button>` : ''}</div>`;
+    ${q && !exact && s.kind !== 'lifts' ? `<button type="button" class="row" data-a="pick" data-n="${esc(q)}" data-m="${esc(s.muscle || 'core')}"><span><b>Add "${esc(q)}"</b></span></button>` : ''}</div>`;
 }
 
 function openSheet(type, data){ ui.sheet = Object.assign({ type }, data); renderSheet(true); }
@@ -523,7 +590,7 @@ function ask(opts){ openSheet('confirm', opts); }
 
 // ---------- Rendering ----------
 
-const VIEWS = { today: viewToday, workout: viewWorkout, done: viewDone, cardio: viewCardio, history: viewHistory, lift: viewLift, activity: viewActivity, plan: viewPlan };
+const VIEWS = { today: viewToday, workout: viewWorkout, done: viewDone, cardio: viewCardio, history: viewHistory, block: viewBlock, lift: viewLift, activity: viewActivity, plan: viewPlan };
 let shownView = null;
 
 function focusKey(){
@@ -584,7 +651,7 @@ function changedInSheet(){
 function target(what){
   const draft = ui.sheet && ui.sheet.draft;
   const e = draft || ui.editSet || (state.active && state.active.entry), c = draft || state.cardioDraft;
-  const ex = draft ? planExercise(ui.sheet.name) || {} : ui.editSet ? state.active.exercises.find(x => x.id === ui.editSet.exId) : currentExercise();
+  const ex = draft ? plannedLift(ui.sheet.name) || {} : ui.editSet ? state.active.exercises.find(x => x.id === ui.editSet.exId) : currentExercise();
   return {
     w: () => [e, 'w', 0, true, WU(), ex.step], r: () => [e, 'r', 1, false, 'reps'],
     min: () => [c, 'minutes', 1, true, 'min'], dist: () => [c, 'distance', 100, false, 'm'], cal: () => [c, 'calories', 5, false, 'cal']
@@ -600,7 +667,7 @@ function editedExercise(){ return planDay().exercises.find(e => e.id === ui.shee
 
 // A second tap in the same place must not hit the button that replaced it.
 let primaryAt = 0, zeroOk = null;
-const PRIMARY = new Set(['log', 'endRest', 'saveEdit', 'start', 'resume', 'finish', 'saveCardio', 'updateSaved', 'deleteSaved', 'deleteSavedSet']);
+const PRIMARY = new Set(['log', 'endRest', 'saveEdit', 'start', 'resume', 'finish', 'saveCardio', 'updateSaved', 'deleteSaved', 'deleteSavedSet', 'startBlock', 'deleteBlock']);
 
 const ACTIONS = {
   go: d => go(d.v),
@@ -716,10 +783,22 @@ const ACTIONS = {
     const s = ui.sheet, x = s.item.lifts[d.n].sets[+d.i];
     openSheet('savedSet', { list: 'sessions', item: s.item, name: d.n, idx: +d.i, draft: { w: Number(x.w) || 0, r: Number(x.r) || 1 }, back: s });
   },
+  addSavedSet: d => {
+    const s = ui.sheet, sets = s.item.lifts[d.n].sets, x = sets[sets.length - 1];
+    openSheet('savedSet', { list: 'sessions', item: s.item, name: d.n, idx: sets.length, isNew: true, draft: { w: Number(x.w) || 0, r: Number(x.r) || 1 }, back: s });
+  },
+  addSavedLift: () => {
+    const s = ui.sheet;
+    openSheet('picker', { title: 'Add exercise', back: s, onPick: p => {
+      const now = s.item.lifts[p.name], last = liftHistory(p.name)[0], x = last ? last.sets[0] : (plannedLift(p.name) || {}).start || { w: 0, r: 10 };
+      openSheet('savedSet', { list: 'sessions', item: s.item, name: p.name, idx: now ? now.sets.length : 0, isNew: true, draft: { w: Number(x.w) || 0, r: Number(x.r) || 1 }, back: s });
+    } });
+  },
   updateSaved: () => {
     const s = ui.sheet, c = s.draft;
-    changeSaved(s, s.name ? 'Set updated' : 'Cardio updated', item => {
-      if(s.name) Object.assign(item.lifts[s.name].sets[s.idx], c);
+    changeSaved(s, s.isNew ? 'Set added' : s.name ? 'Set updated' : 'Cardio updated', item => {
+      if(s.isNew) (item.lifts[s.name] = item.lifts[s.name] || { sets: [], note: '' }).sets.push(c);
+      else if(s.name) Object.assign(item.lifts[s.name].sets[s.idx], c);
       else Object.assign(item, { minutes: c.minutes, distance: c.distance || null, calories: c.calories || null });
       return true;
     });
@@ -733,12 +812,35 @@ const ACTIONS = {
     });
   },
   deleteSaved: () => changeSaved(ui.sheet, ui.sheet.list === 'sessions' ? 'Workout deleted' : 'Cardio deleted', () => false),
-  lift: d => { ui.lift = d.n; go('lift'); },
+  lift: d => { ui.lift = liftName(d.n); ui.liftBack = ui.view === 'block' ? 'block' : 'history'; go('lift'); },
+  join: () => openSheet('picker', { title: `Join with ${ui.lift}`, kind: 'lifts', not: ui.lift, onPick: p => changeJoined(`${p.name} joined`, () => planExercise(p.name) && !planExercise(ui.lift) ? joinLifts(p.name, ui.lift) : joinLifts(ui.lift, p.name)) }),
+  separate: () => changeJoined('Separated', () => joinedTo(ui.lift).forEach(n => { delete state.joined[n]; })),
+
+  block: () => { ui.blockAt = null; go('block'); },
+  blockAt: d => { ui.blockAt = +d.i; render(); },
+  newBlock: () => openSheet('newBlock'),
+  startBlock: d => {
+    state.blocks.push({ id: newId('b'), start: dateKey(mondayOf(Date.now(), +d.w)) });
+    ui.blockAt = null; ui.sheet = null; save(); render();
+  },
+  editBlock: () => openSheet('editBlock'),
+  moveBlock: d => {
+    const b = currentBlock(), before = state.blocks[state.blocks.length - 2], to = mondayOf(blockStart(b), +d.d);
+    if(to > mondayOf(Date.now(), 1) || (before && to < mondayOf(blockStart(before), BLOCK_WEEKS))) return;
+    b.start = dateKey(to); changedInSheet();
+  },
+  deleteBlock: () => {
+    const b = state.blocks.pop();
+    ui.blockAt = null; ui.sheet = null; save(); render();
+    showToast('Block deleted', { undo: () => { state.blocks.push(b); save(); render(); } });
+  },
   act: d => { ui.activity = d.n; go('activity'); },
   allLifts: () => { ui.allLifts = true; render(); },
 
   planDay: d => { ui.planDay = +d.i; render(); },
   addDay: () => { state.plan.days.push({ id: newId('d'), name: `Day ${state.plan.days.length + 1}`, exercises: [] }); ui.planDay = state.plan.days.length - 1; save(); render(); openSheet('editDay'); },
+  pin: () => openSheet('pin'),
+  editPin: () => openSheet('editPin', { back: ui.sheet }),
   editDay: () => openSheet('editDay'),
   deleteDay: () => {
     const i = ui.planDay, day = state.plan.days[i];
@@ -810,6 +912,15 @@ function changeSaved(sheet, message, fn){
     settleHistory();
   } });
 }
+function changeJoined(message, fn){
+  const before = Object.assign({}, state.joined), show = () => {
+    ui.lift = liftName(ui.lift);
+    if(ui.view === 'lift' && !liftHistory(ui.lift).length) ui.view = 'history';
+    save(); render();
+  };
+  fn(); show();
+  showToast(message, { undo: () => { state.joined = before; show(); } });
+}
 function settleHistory(){
   const s = ui.sheet;
   if(s && s.type === 'day' && !trainedKind(s.t)) ui.sheet = null;
@@ -879,6 +990,7 @@ document.addEventListener('input', e => {
   if(d.i === 'q'){ ui.sheet.q = v; document.getElementById('results').innerHTML = pickerResults(ui.sheet); return; }
   if(d.i === 'setup'){ if(v.trim()) state.machineSetups[d.n] = v.trim(); else delete state.machineSetups[d.n]; saveSoon(); }
   if(d.i === 'note'){ state.active.exercises.find(x => x.id === d.id).note = v.trim(); saveSoon(); }
+  if(d.i === 'gymPin'){ state.settings.gymPin = e.target.value = v.replace(/\D/g, ''); saveSoon(); }
   if(d.i === 'dayName'){ planDay().name = v.trim() || `Day ${ui.planDay + 1}`; saveSoon(); }
 });
 document.addEventListener('keydown', e => {

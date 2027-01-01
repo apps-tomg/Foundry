@@ -426,6 +426,132 @@ tests['text size follows the iPhone, within limits'] = async t => {
   assert.strictEqual(await t.page.evaluate(() => getComputedStyle(document.documentElement).fontSize), '16px');
 };
 
+tests['gym PIN: hidden until set, keeps leading zeros, survives a reload'] = async t => {
+  await t.open({ local: JSON.stringify(legacy()) });
+  assert.doesNotMatch(await t.text(), /Gym PIN/);
+  await t.tap('go', '[data-v=plan]'); await t.tap('settings'); await t.tap('editPin');
+  await t.page.fill('#gymPin', '0123 4567'); await t.tap('closeSheet'); await t.tap('closeSheet');
+  await t.page.waitForTimeout(350);
+  assert.strictEqual(JSON.parse(t.native[KEY]).settings.gymPin, '01234567');
+  await t.reload();
+  assert.doesNotMatch(await t.text(), /0123/);                 // only after a tap
+  await t.tap('pin'); assert.match(await t.sheet(), /0123 4567/); await t.tap('closeSheet');
+  await t.tap('start'); await t.log(1); await t.tap('leave'); await t.tap('finish');
+  await t.tap('pin'); assert.match(await t.sheet(), /0123 4567/); await t.tap('closeSheet');
+  await t.reload(); await t.tap('go', '[data-v=plan]'); await t.tap('settings'); await t.tap('editPin');
+  await t.page.fill('#gymPin', ''); await t.tap('closeSheet'); await t.tap('closeSheet'); await t.tap('go', '[data-v=today]');
+  assert.doesNotMatch(await t.text(), /Gym PIN/);
+};
+
+// A three week block on Push and Pull, built through the same records the app saves.
+function blockData(){
+  const on = (day, name, lifts) => ({ id: 's' + day, date: `2027-${day}T18:00:00.000Z`, day: name, plan: 'personal', lifts: Object.fromEntries(Object.entries(lifts).map(([n, [w, r, note]]) => [n, { sets: [{ w, r }, { w, r: r - 1 }], note: note || '' }])) });
+  return legacy({ updatedAt: '2027-01-20T00:00:00.000Z', blocks: [{ id: 'b1', start: '2027-01-04' }], sessions: [
+    on('01-20', 'Gym A', { 'Leg Press': [80, 10, 'Knees fine'], 'Seated Cable Row': [45, 12] }),
+    on('01-13', 'Gym A', { 'Leg Press': [75, 10], 'Seated Cable Row': [45, 12] }),
+    on('01-10', 'Gym B', { 'Leg Extension': [50, 12] }),                       // the Sunday of week 1
+    on('01-04', 'Gym A', { 'Leg Press': [70, 12], 'Seated Cable Row': [50, 10] }),
+    on('01-03', 'Gym A', { 'Leg Press': [200, 1] })                            // the day before it starts
+  ] });
+}
+const bestOf = s => s.map(x => x && `${x.w}x${x.r}`);
+
+tests['block: weeks, best sets, and changes'] = async t => {
+  await t.open({ now: '2027-01-20T12:00:00', local: JSON.stringify(blockData()) });
+  assert.match(await t.text(), /Week 3 of 5/);
+  const days = await t.page.evaluate(() => blockTable(currentBlock()));
+  const row = (day, n) => days.find(d => d.name === day).rows.find(r => r.name === n);
+  assert.deepStrictEqual(bestOf(row('Gym A', 'Leg Press').weeks), ['70x12', '75x10', '80x10', null, null]);
+  assert.deepStrictEqual(bestOf(row('Gym B', 'Leg Extension').weeks), ['50x12', null, null, null, null]);
+  assert.deepStrictEqual(row('Gym A', 'Leg Press').notes, [{ week: 3, text: 'Knees fine' }]);
+  assert.ok(row('Gym A', 'Converging Chest Press').weeks.every(x => x === null));   // planned, not logged yet
+  await t.tap('block');
+  assert.match(await t.text(), /\+10 kg/);
+  assert.doesNotMatch(await t.text(), /Went up/);
+};
+
+tests['block: summary when it finishes, then start the next'] = async t => {
+  await t.open({ now: '2027-02-08T12:00:00', local: JSON.stringify(blockData()) });
+  assert.match(await t.text(), /Block finished/);
+  await t.tap('block');
+  const text = await t.text();
+  assert.match(text, /Went up\s+Leg Press\s+Week 3: Knees fine\s+\+10 kg/);
+  assert.match(text, /Went down\s+Seated Cable Row/);
+  assert.match(text, /Logged in one week only\s+Leg Extension/);
+  assert.doesNotMatch(text, /Converging/);
+  await t.tap('newBlock'); await t.tap('startBlock', '[data-w="0"]');
+  assert.deepStrictEqual((await t.state()).blocks.map(b => b.start), ['2027-01-04', '2027-02-08']);
+  assert.match(await t.text(), /Week 1 of 5/);
+  await t.tap('blockAt', '[data-i="0"]'); assert.match(await t.text(), /Went up/);
+  await t.reload(); assert.match(await t.text(), /Week 1 of 5/);
+};
+
+tests['block: start, move, delete, and undo never touch workouts'] = async t => {
+  await t.open({ now: '2027-01-20T12:00:00', local: JSON.stringify(Object.assign(blockData(), { blocks: [] })) });
+  assert.doesNotMatch(await t.text(), /block|Week \d/i);
+  const sessions = (await t.state()).sessions;
+  await t.tap('go', '[data-v=history]'); await t.tap('block'); await t.tap('newBlock'); await t.tap('startBlock', '[data-w="1"]');
+  assert.match(await t.text(), /Starts 25 January/);
+  await t.tap('editBlock'); await t.tap('moveBlock', '[data-d="1"]');          // no later than next week
+  for(let i = 0; i < 3; i++) await t.tap('moveBlock', '[data-d="-1"]');
+  await t.tap('closeSheet');
+  assert.strictEqual((await t.state()).blocks[0].start, '2027-01-04');
+  assert.match(await t.text(), /Week 3 of 5/);
+  await t.tap('editBlock'); await t.tap('deleteBlock');
+  assert.strictEqual((await t.state()).blocks.length, 0);
+  await t.tap('undo');
+  assert.strictEqual((await t.state()).blocks.length, 1);
+  assert.deepStrictEqual((await t.state()).sessions, sessions);
+};
+
+tests['block: weeks hold across a clock change'] = async t => {
+  await t.open({ zone: 'Europe/London', now: '2027-04-20T12:00:00', local: JSON.stringify(blockData()) });
+  const weeks = await t.page.evaluate(() => ['2027-03-22T00:05', '2027-03-28T23:55', '2027-03-29T00:05', '2027-04-25T23:55', '2027-04-26T00:05'].map(d => blockWeek({ start: '2027-03-22' }, new Date(d))));
+  assert.deepStrictEqual(weeks, [1, 1, 2, 5, 6]);
+};
+
+tests['add a forgotten set and a forgotten exercise'] = async t => {
+  await t.open({ local: JSON.stringify(legacy()) });
+  const before = (await t.state()).sessions;
+  await t.tap('go', '[data-v=history]'); await t.tap('lift', '[data-n="Seated Cable Row"]'); await t.tap('day'); await t.tap('editSaved');
+  await t.tap('addSavedSet', '[data-n="Seated Cable Row"]'); await t.tap('step', '[data-w=r][data-d="-1"]'); await t.tap('updateSaved');
+  assert.deepStrictEqual((await t.state()).sessions[0].lifts['Seated Cable Row'].sets, [{ w: 45, r: 12 }, { w: 45, r: 11 }]);
+  await t.tap('addSavedSet', '[data-n="Seated Cable Row"]'); await t.tap('closeSheet');      // cancel adds nothing
+  assert.strictEqual((await t.state()).sessions[0].lifts['Seated Cable Row'].sets.length, 2);
+  await t.tap('undo');
+  assert.deepStrictEqual((await t.state()).sessions, before);
+  await t.tap('addSavedLift'); await t.page.fill('#q', 'Leg Ext'); await t.tap('pick'); await t.tap('updateSaved');
+  assert.deepStrictEqual((await t.state()).sessions[0].lifts['Leg Extension'].sets, [{ w: 50, r: 12 }]);
+  await t.tap('undo');
+  assert.deepStrictEqual((await t.state()).sessions, before);
+};
+
+tests['join two lifts, use the shared history, and separate them'] = async t => {
+  const data = legacy();
+  data.sessions[1].lifts = { 'Chest Press Machine': [{ w: 32, r: 12 }] };
+  await t.open({ local: JSON.stringify(data) });
+  const sessions = (await t.state()).sessions;
+  await t.tap('otherDay'); assert.match(await t.text(), /Converging Chest Press\n3 sets of 12\n+New/);
+  await t.tap('go', '[data-v=history]'); await t.tap('lift', '[data-n="Chest Press Machine"]');
+  await t.tap('join'); assert.doesNotMatch((await t.sheet()).replace(/^Join with.*/, ''), /Chest Press Machine/);
+  await t.page.fill('#q', 'nothing like this'); assert.strictEqual(await t.page.locator('#sheet [data-a=pick]').count(), 0);
+  await t.page.fill('#q', 'Converging'); await t.tap('pick');                     // planned, never logged
+  assert.match(await t.text(), /Includes Chest Press Machine/);
+  assert.deepStrictEqual((await t.state()).sessions, sessions);                 // names in saved workouts do not change
+  await t.reload(); await t.tap('otherDay'); assert.match(await t.text(), /Converging Chest Press\n3 sets of 12\n+32 kg/);
+  await t.tap('start'); await t.page.evaluate(() => { goToExercise(state.active.exercises.find(e => e.name === 'Converging Chest Press').id); render(); });
+  assert.strictEqual((await t.state()).active !== null, true);
+  assert.deepStrictEqual(await t.page.evaluate(() => state.active.entry), { w: 32, r: 12 });
+  await t.tap('leave'); await t.tap('go', '[data-v=history]'); await t.tap('lift', '[data-n="Converging Chest Press"]');
+  await t.tap('join'); await t.page.fill('#q', 'Leg Press'); await t.tap('pick'); await t.tap('undo');
+  assert.deepStrictEqual((await t.state()).joined, { 'Chest Press Machine': 'Converging Chest Press' });
+  await t.tap('separate'); await t.tap('undo');
+  assert.deepStrictEqual((await t.state()).joined, { 'Chest Press Machine': 'Converging Chest Press' });
+  await t.tap('lift', '[data-n="Converging Chest Press"]'); await t.tap('separate');
+  assert.deepStrictEqual((await t.state()).joined, {});
+  assert.match(await t.text(), /Chest Press Machine/);
+};
+
 // 17 is the iPhone's standard text size, 14 the smallest, and 53 the largest.
 for(const [width, height, text] of [[320, 568, 17], [375, 667, 17], [393, 852, 17], [440, 956, 17], [393, 852, 14], [320, 568, 53], [375, 667, 53], [393, 852, 53], [440, 956, 53]]){
   tests[`layout at ${width}x${height}, text size ${text}`] = async t => {
@@ -440,13 +566,14 @@ for(const [width, height, text] of [[320, 568, 17], [375, 667, 17], [393, 852, 1
           if(r.width && (r.left < -1 || r.right > w + 1)) out.push('off screen: ' + e.textContent.slice(0, 30));
           if(e.matches('button') && r.width && (r.height < 40)) out.push(`small target ${Math.round(r.height)}: ` + e.textContent.slice(0, 30));
         });
-        document.querySelectorAll('button,h1.month,.nowrap,.count,.field').forEach(e => { if(e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push('cut off: ' + e.textContent.slice(0, 30)); });
+        document.querySelectorAll('button,h1.month,.nowrap,.count,.field,.pin,.cell').forEach(e => { if(e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push('cut off: ' + e.textContent.slice(0, 30)); });
         document.querySelectorAll('.foot button, nav button, .sheet > button').forEach(e => { const r = e.getBoundingClientRect(); if(r.width && r.bottom > innerHeight + 1) out.push('below screen: ' + e.textContent); });
         return out;
       });
       bad.forEach(b => problems.push(`${width}x${height} ${where}: ${b}`));
     };
-    await check('today'); await t.tap('otherDay'); await t.tap('start'); await t.log(1, { keepRest: true }); await check('workout');
+    await t.page.evaluate(() => { state.settings.gymPin = '12345678'; render(); });
+    await check('today'); await t.tap('pin'); await check('pin'); await t.tap('closeSheet'); await t.tap('otherDay'); await t.tap('start'); await t.log(1, { keepRest: true }); await check('workout');
     const spill = await t.page.evaluate(() => { const p = document.querySelector('.page'); return p.scrollHeight - p.clientHeight; });
     if(spill > 1 && height > 600 && (text === 17 || height > 700)) problems.push(`${width}x${height} workout needs scrolling by ${spill}px`);
     await t.tap('change'); await check('change'); await t.tap('swap'); await check('picker'); await t.tap('closeSheet'); await t.tap('closeSheet');
@@ -456,6 +583,11 @@ for(const [width, height, text] of [[320, 568, 17], [375, 667, 17], [393, 852, 1
     await t.tap('go', '[data-v=history]'); await t.tap('lift'); await check('lift');
     await t.tap('day'); await check('day'); await t.tap('editSaved'); await check('savedWorkout'); await t.tap('savedSet'); await check('savedSet');
     await t.tap('closeSheet'); await t.tap('closeSheet'); await t.tap('closeSheet'); await t.tap('go', '[data-v=history]');
+    await t.page.evaluate(() => { state.blocks = [{ id: 'b', start: dateKey(mondayOf(Date.now(), -2)) }]; joinLifts('Leg Press', 'Leg Extension'); render(); });
+    await check('history with block'); await t.tap('block'); await check('block'); await t.tap('editBlock'); await check('editBlock'); await t.tap('closeSheet');
+    await t.tap('lift'); await check('joined lift'); await t.tap('join'); await check('join'); await t.tap('closeSheet'); await t.tap('go', '[data-v=block]');
+    await t.page.evaluate(() => { state.blocks.unshift({ id: 'a', start: dateKey(mondayOf(Date.now(), -7)) }); render(); }); await t.tap('blockAt'); await check('finished block');
+    await t.tap('go', '[data-v=history]');
     await t.tap('act'); await check('activity'); await t.tap('day'); await t.tap('editSaved'); await check('savedCardio');
     await t.tap('closeSheet'); await t.tap('closeSheet'); await t.tap('go', '[data-v=today]'); await t.tap('discard'); await check('confirm');
     await t.tap('closeSheet'); await t.tap('cardio'); await check('cardio');
@@ -473,7 +605,7 @@ class T {
     this.o = o;
     this.native = {};
     if(o.native !== undefined && o.native !== null) this.native[KEY] = o.native;
-    this.ctx = await this.browser.newContext({ viewport: o.size || { width: 393, height: 852 }, hasTouch: true, serviceWorkers: 'block', reducedMotion: 'reduce' });
+    this.ctx = await this.browser.newContext({ viewport: o.size || { width: 393, height: 852 }, hasTouch: true, serviceWorkers: 'block', reducedMotion: 'reduce', timezoneId: o.zone });
     await this.ctx.route(u => u.origin !== this.base, r => { this.errors.push('outside request: ' + r.request().url()); return r.abort(); });
     if(o.text) await this.ctx.route('**/app.js', r => r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8').replace('function systemTextSize(){', `function systemTextSize(){ return ${o.text};`) }));
     if(o.built) await this.ctx.route('**/build-info.js', r => r.fulfill({ contentType: 'text/javascript', body: `const BUILD_DATE = '${o.built}';` }));

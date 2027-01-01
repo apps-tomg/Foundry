@@ -100,6 +100,16 @@ svg{display:block; flex:none; fill:none; stroke:currentColor; stroke-width:2.4; 
 .cal .cardio::after{content:''; position:absolute; bottom:0.3125rem; left:50%; width:1rem; height:0.25rem; margin-left:-0.5rem; border-radius:2px; background:var(--ember);}
 .cal .lift.cardio::after{background:var(--on-ember);}
 .cal .today:not(.lift){box-shadow:inset 0 0 0 2px var(--ember); color:var(--text);}
+.row.block{border-top:0; background:var(--up); border-radius:1.5rem; padding:0.625rem 1rem 0.625rem 1.25rem; min-height:3.75rem;}
+.weeks{display:grid; grid-template-columns:repeat(5,1fr); gap:0.375rem; text-align:center;}
+.weeks small{font-size:0.8125rem; font-weight:700; color:var(--muted); padding-top:0.5rem;}
+.weeks small.now{color:var(--ember);}
+.lane{display:flex; width:100%; flex-direction:column; gap:0.5rem; padding:0.625rem 0;}
+.lane b{font-size:1.0625rem; font-weight:700; line-height:1.25;}
+.lane .up{color:var(--ember);}
+.cell{height:3rem; border-radius:0.875rem; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:0.8125rem; font-weight:700; line-height:1.2; white-space:nowrap; box-shadow:inset 0 0 0 1px var(--line);}
+.cell.on{background:var(--up); box-shadow:none;}
+.cell.now{box-shadow:inset 0 0 0 2px var(--ember);}
 .bars{height:13.75rem; display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:0.5rem;}
 .bars div{display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:0.4375rem;}
 .bars b{font-size:1.1875rem; font-weight:800; white-space:nowrap;}
@@ -127,6 +137,7 @@ svg{display:block; flex:none; fill:none; stroke:currentColor; stroke-width:2.4; 
 .pad{display:grid; grid-template-columns:repeat(3,1fr); gap:0.5rem;}
 .pad button{height:3.625rem; border-radius:1.8125rem; background:var(--line); font-size:1.625rem; font-weight:700; text-align:center;}
 .nowrap{white-space:nowrap; flex:none;}
+.pin{font-size:min(4rem, calc((100vw - 2.5rem) / 5.6)); line-height:1.1; font-weight:800; text-align:center; white-space:nowrap; padding:1rem 0;}
 .padval{font-size:4rem; line-height:1; font-weight:800; text-align:center;}
 .padval small{font-size:1.25rem; color:var(--muted);}
 .how{padding-left:1.375rem; margin:0; display:flex; flex-direction:column; gap:0.625rem; line-height:1.45;}
@@ -157,7 +168,8 @@ svg{display:block; flex:none; fill:none; stroke:currentColor; stroke-width:2.4; 
 :where(.narrow) .row{gap:0.5rem;}
 :where(.narrow) .row b{font-size:1rem;}
 :where(.narrow) .word{display:none;}
-:where(.narrow) .field{flex-wrap:wrap;}
+:where(.narrow) .cell b{font-size:0.9375rem;}
+:where(.narrow) .field,:where(.narrow) .top.wrap{flex-wrap:wrap;}
 :where(.narrow) h1{font-size:2.375rem;}
 :where(.narrow) .cal{gap:0.3125rem 0.25rem;}
 @media (prefers-reduced-motion:reduce){*{animation:none !important; transition:none !important;}}
