@@ -17,6 +17,7 @@ Both old "Fix first" items are resolved by the rebuild. Every logged set is save
 - **Gym PIN.** Set in Settings, stored in `state.settings.gymPin`, and shown from a button on Today and the finished screen. Never put the real PIN in the repo.
 - **Colours.** `settings.look` is dark (default), light, or auto. Ignore `settings.theme`, which is from the old app.
 - **Notes.** The workout screen shows today's note for the exercise, or else the latest one, in two lines at most.
+- **Finish screen.** Compares each lift with the last time that workout was done, and marks new bests (`sessionReport()`).
 - **Daily summary.** The PIN and the day's plan open by themselves on the first open of each day (`dailySummary()`). Skipped during a workout, or once one is logged that day. Tom asked for this, so it is the one exception to showing no prompts.
 - **5-week blocks.** `state.blocks` holds only an id and a start date (a Monday). The table and summary are worked out from saved workouts each time, so moving or deleting a block never changes a workout.
 - **Joined lifts.** `state.joined` maps a lift's name to the name it is shown under. Saved workouts keep their original names, so separating is always possible. Use `liftHistory()` and `liftName()`, never `session.lifts[name]`, to look up history.
@@ -54,9 +55,9 @@ The tests run in a headless browser with mocked native plugins. These need a rea
 
 ## Agreed next steps (January 2027)
 
-Tom trains on build 81 for a few sessions first. Then, in this order, fixing his gym notes along the way:
+Tom starts training on 4 January. The finish screen was built before then. The rest follow in this order after a few sessions, fixing his gym notes along the way:
 
-1. **Finish screen:** new bests, and a comparison with the last time he did that workout. Web code only.
+1. **Finish screen:** built, see above.
 2. **Automatic iCloud backup.** Backup, not sync. The phone stays the only live copy.
 3. **Rest timer on the Lock Screen and Dynamic Island** (Live Activity).
 4. **Apple Watch logging.** He wears one at the gym. Still to confirm: whether he would rather log on it than on the phone. One device owns a workout at a time, and the watch must save every set itself before sending it to the phone.

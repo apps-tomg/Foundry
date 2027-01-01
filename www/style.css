@@ -96,8 +96,10 @@ svg{display:block; flex:none; fill:none; stroke:currentColor; stroke-width:2.4; 
 .rest i{position:absolute; inset:0 auto 0 0; background:var(--ember-mid);}
 .rest span{position:relative; display:flex; justify-content:space-between; align-items:center; padding:0 1.75rem; font-size:1.125rem; font-weight:800;}
 .rest b{font-size:1.8125rem; font-weight:800;}
-.finished{flex:1; display:flex; flex-direction:column; justify-content:center; gap:0.625rem;}
-.finished b{font-size:7.5rem; line-height:.9; font-weight:800; color:var(--ember-ink);}
+.finished{display:flex; flex-direction:column; gap:0.375rem; margin-top:1rem;}
+.finished:only-child{flex:1; justify-content:center;}
+.row .best{color:var(--ember-ink); font-weight:700;}
+.finished b{font-size:6rem; line-height:.9; font-weight:800; color:var(--ember-ink);}
 
 .cal{display:grid; grid-template-columns:repeat(7,1fr); gap:0.3125rem 0.375rem; text-align:center;}
 .cal small{font-size:0.8125rem; font-weight:700; color:var(--muted);}
