@@ -3,6 +3,60 @@
 // Custom exercises typed in freehand won't have an entry, the UI handles that
 // with a fallback message rather than an error.
 const EXERCISE_INFO = {
+  "Cable Fly": {
+    steps: [
+      "Set both pulleys to about shoulder height and take a handle in each hand.",
+      "Step forward into a split stance with your chest up and a soft bend in your elbows.",
+      "Let your arms open until you feel a stretch across your chest.",
+      "Sweep your hands together in a wide arc, pause, then return slowly."
+    ],
+    tip: "Keep the bend in your elbows fixed. If it keeps changing, the movement is turning into a press."
+  },
+  "Cable Overhead Tricep Extension": {
+    steps: [
+      "Fix a bar or rope to the cable and stand facing away with it held behind your head.",
+      "Step forward into a split stance and lean slightly, ribs down.",
+      "Point your elbows forward and keep your upper arms still.",
+      "Straighten your arms fully, pause, then bend them until you feel a stretch."
+    ],
+    tip: "If your lower back arches, brace harder or drop a plate. Only your forearms should be moving."
+  },
+  "Cable Face Pull": {
+    steps: [
+      "Set a rope at about face height and take it with your thumbs pointing back towards you.",
+      "Step back until the cable is tight and stand tall.",
+      "Pull the rope towards your eyes, spreading the ends apart as it gets close.",
+      "Finish with your elbows high and hands beside your ears, then return under control."
+    ],
+    tip: "Go light enough to pause at the end of every rep. Leaning back means it is too heavy."
+  },
+  "Cable Rope Hammer Curl": {
+    steps: [
+      "Fix a rope to the low pulley and hold it with your palms facing in.",
+      "Stand tall with your elbows by your sides.",
+      "Curl towards your shoulders, keeping your thumbs on top.",
+      "Squeeze briefly, then lower until your arms are straight."
+    ],
+    tip: "Keep your elbows from drifting forward. That shifts the work into the front of your shoulders."
+  },
+  "Inner Thigh": {
+    steps: [
+      "Sit back with your legs against the pads and set the start width to a comfortable stretch.",
+      "Hold the handles and keep your hips flat on the seat.",
+      "Bring your knees together smoothly and pause.",
+      "Open slowly, stopping before the weight stack touches down."
+    ],
+    tip: "The slow return matters most. Do not let the weight pull your legs open."
+  },
+  "Outer Thigh": {
+    steps: [
+      "Sit with your legs together inside the pads and your back against the seat.",
+      "Hold the handles and brace your middle.",
+      "Push your knees apart as far as you can without your hips lifting.",
+      "Pause, then bring them back slowly."
+    ],
+    tip: "Press through the outside of your knees, not your feet, to keep the work in your glutes."
+  },
 
   // ---------- Machines and cables ----------
   "Leg Press": {
@@ -966,6 +1020,20 @@ const EXERCISE_MUSCLES = {
   "DB Farmer's Walk": "Core, traps, grip",
   "DB Suitcase Carry": "Obliques, core, grip",
   "DB Overhead Carry": "Core, shoulders, stability",
+};
+
+// Other names for the same movement, so they share one set of instructions.
+const INFO_ALIASES = {
+  "Converging Chest Press": "Chest Press Machine",
+  "Angled Leg Press": "Leg Press",
+  "DB Incline Press": "Incline DB Press",
+  "Cable Seated Row": "Seated Cable Row",
+  "Cable Bicep Curl": "Cable Curl",
+  "Cable Lat Pulldown": "Lat Pulldown",
+  "DB Single-Arm Row": "One-Arm DB Row",
+  "Romanian Deadlift": "DB Romanian Deadlift",
+  "DB Shrug": "DB Shoulder Shrug",
+  "Cable Tricep Pushdown": "Cable Triceps Pushdown",
 };
 
 // Shorter technique cues for conditioning activities, a single paragraph rather

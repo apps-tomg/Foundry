@@ -1,6 +1,6 @@
 # Foundry Fitness
 
-Paid iOS strength-training app. One-time purchase, no subscriptions, ever. A plain HTML/CSS/JS web app wrapped with Capacitor 8. No framework, bundler, or test suite. Bundle ID `com.tomgarrett.foundry`.
+Tom's personal iOS strength and cardio tracker. It is not for sale. A plain HTML/CSS/JS web app wrapped with Capacitor 8. No framework or bundler. Bundle ID `com.tomgarrett.foundry`.
 
 Backlog and design decisions: read `docs/HANDOVER.md` before starting feature work.
 
@@ -8,12 +8,12 @@ Backlog and design decisions: read `docs/HANDOVER.md` before starting feature wo
 
 1. **Every push or merge to `main` builds and uploads to TestFlight** (`.github/workflows/ios-build.yml`). Work on a branch and open a PR. Do not push or merge to `main` unless Tom asks. For docs-only commits to `main`, put `[skip ci]` in the message.
 2. **Root files are the source; `www/` is what ships.** After any web file change, bump `CACHE_VERSION` in `sw.js`, copy the changed files, and verify (commands below). A new JS file also needs a `<script>` tag in `index.html`, and an entry in `APP_SHELL` in `sw.js`.
-3. **Never lose a set.** Set loss has happened twice. In-progress workout data must be saved to `state` as it is entered, never held only in the DOM or a JS variable. A cloud pull must never replace state mid-workout.
-4. **localStorage alone is not durable.** iOS evicts it. `storage.js` mirrors keys in `DURABLE_KEYS` to Capacitor Preferences. Add any new persistent key to that list.
+3. **Never lose a set.** Set loss has happened twice. In-progress workout data must be saved to `state` as it is entered, never held only in the DOM or a JS variable. Finishing a session and clearing `state.active` must happen in the same save.
+4. **localStorage alone is not durable.** iOS evicts it. `storage.js` writes the whole state to localStorage and Capacitor Preferences on every save, and loads the newest. Keep everything in that one `state` object.
 5. **`xcodebuild` uses `-project App.xcodeproj`, never `-workspace`.** The project uses SPM, and this has regressed before.
 6. **`ios/` is generated in CI and is not in the repo.** Native changes (entitlements, Info.plist, resources) go in the workflow.
 7. **Do not recreate the repo or rename the workflow file casually.** `github.run_number` is the App Store build number and must keep rising.
-8. **The repo is public.** No secrets, personal data, or `service_role` key. The Supabase anon key in `config.js` is meant to be public; row level security protects the data.
+8. **The repo is public.** No secrets, personal data, or `service_role` key. Tom's own training plan and notes stay out of it too.
 
 ## Commands
 
@@ -25,7 +25,10 @@ cp *.js index.html style.css manifest.json www/
 for f in *.js; do node --check "$f" || echo "BAD $f"; done
 for f in *.js index.html style.css manifest.json; do cmp "$f" "www/$f"; done
 
-# Preview in a browser (native plugins are absent; Apple sign-in will not work)
+# Test www/ in a headless browser (needs Playwright; add words to filter by name)
+node tests/run.js
+
+# Preview in a browser (native plugins are absent)
 python3 -m http.server 8000
 ```
 
@@ -35,26 +38,26 @@ Local iOS builds are not possible. Tom's Mac runs Big Sur. GitHub Actions does a
 
 | File | Purpose |
 |---|---|
-| `app.js` | UI, all views, drafts, guided mode, onboarding, Apple sign-in |
-| `storage.js` | State shape, load/save, migrations, durable mirror, training calculations |
-| `sync.js` | Supabase REST sync, friends, challenges, account deletion |
-| `plans.js`, `exercise-info.js` | Training plans, exercise instructions |
-| `charts.js` | Charts |
-| `health-bridge.js`, `notify-bridge.js` | Apple Health (read-only), local notifications |
+| `app.js` | Screens, taps, rest countdown, service worker registration |
+| `session.js` | Workout logic: start, log, skip, swap, add, set counts, finish. No DOM |
+| `storage.js` | State shape, load, save, migration, history lookups, cardio pace |
+| `backup.js` | Backup, restore, and plan files |
+| `plans.js`, `exercise-info.js` | Exercise library, old plan templates (needed by the migration), instructions |
+| `build-info.js` | Build date, written by the workflow |
+| `notify-bridge.js` | Local notifications |
 | `sw-cleanup.js` | Removes stale service workers on native builds |
-| `supabase/functions/` | Edge functions, deployed by a manual workflow |
+| `tests/run.js` | Headless browser tests |
+| `supabase/` | Old account deletion function. The app no longer uses it |
 
 Scripts are plain globals loaded in the order at the bottom of `index.html`. `STORE_KEY` is `ironPlanData_v3` from an old app name. Do not rename it; that would orphan saved data.
 
 ## Product constraints
 
-- No subscriptions, and no financial forfeits.
-- Nutrition and health features record only. NHS references are gentle reminders, not advice.
-- Apple Health is read-only.
-- Alcohol calories are shown for information, never added to totals automatically.
+- Keep it small. Ask before adding a feature.
+- No accounts, sync, analytics, or outside requests.
 - Write exercise instructions from scratch. Do not copy published text.
 - The user is tired and at the gym. Avoid adding decisions or prompts to the training flow.
-- Design: SF Pro Rounded (`ui-rounded`), pill controls, flat surfaces, shadows in light mode only, ember orange accent.
+- Design: SF Pro Rounded (`ui-rounded`), pill controls, flat surfaces, always dark, ember orange accent.
 
 ## Working with Tom
 

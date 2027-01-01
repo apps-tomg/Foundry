@@ -1,21 +1,22 @@
-const CACHE_VERSION = "foundry-v25";
+const CACHE_VERSION = "foundry-v26";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./style.css",
-  "./config.js",
+  "./sw-cleanup.js",
+  "./build-info.js",
   "./plans.js",
   "./exercise-info.js",
   "./storage.js",
-  "./charts.js",
+  "./session.js",
+  "./backup.js",
+  "./notify-bridge.js",
   "./app.js",
-  "./sync.js",
   "./manifest.json",
   "./icons/icon-192.png",
   "./icons/logo.png",
   "./icons/icon-512.png",
-  "./icons/apple-touch-icon.png",
-  "./chart.umd.min.js"
+  "./icons/apple-touch-icon.png"
 ];
 
 self.addEventListener("install", (event) => {

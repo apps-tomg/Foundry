@@ -1,5 +1,5 @@
-const PLATE_SET = [10, 5, 2.5, 1.25, 0.5];
-
+// Built-in plans and the exercise library. The live plan is state.plan; these
+// plans only seed it (see migrate() in storage.js) and fill the library.
 const PLANS = {
   // Machine and cable led, for a full gym. Alternates A/B.
   "gym2": {
@@ -171,119 +171,6 @@ const PLANS = {
   }
 };
 
-const SUBSTITUTIONS = {
-  // Machines and cables, with a same-equipment option listed first so a swap
-  // does not quietly move someone onto kit they would rather avoid.
-  "Leg Press": ["Leg Extension", "Goblet Squat"],
-  "Leg Extension": ["Leg Press", "Goblet Squat"],
-  "Seated Leg Curl": ["Leg Press", "DB Romanian Deadlift"],
-  "Chest Press Machine": ["DB Bench Press", "Push-Up"],
-  "Seated Cable Row": ["Lat Pulldown", "One-Arm DB Row"],
-  "Lat Pulldown": ["Seated Cable Row", "Pull-Up"],
-  "Shoulder Press Machine": ["Cable Lateral Raise", "DB Shoulder Press"],
-  "Cable Lateral Raise": ["Shoulder Press Machine", "DB Lateral Raise"],
-  "Cable Curl": ["Cable Triceps Pushdown", "DB Incline Curl"],
-  "Cable Triceps Pushdown": ["Cable Curl", "DB Tricep Extension"],
-
-  "DB Bench Press": ["Incline DB Press", "Flat DB Flye"],
-  "Incline DB Press": ["DB Bench Press", "Flat DB Flye"],
-  "Flat DB Flye": ["DB Bench Press", "Incline DB Press"],
-  "Bent-Over DB Row": ["One-Arm DB Row", "DB Renegade Row"],
-  "One-Arm DB Row": ["Bent-Over DB Row", "DB Renegade Row"],
-  "DB Renegade Row": ["Bent-Over DB Row", "One-Arm DB Row"],
-  "DB Pullover": ["Flat DB Flye", "Bent-Over DB Row"],
-  "DB Shoulder Press": ["DB Lateral Raise"],
-  "DB Lateral Raise": ["DB Shoulder Press", "DB Rear Delt Flye"],
-  "DB Rear Delt Flye": ["DB Lateral Raise"],
-  "Goblet Squat": ["DB Lunge (per leg)", "DB Step-Up (per leg)", "DB Walking Lunge (per leg)"],
-  "DB Romanian Deadlift": ["Goblet Squat"],
-  "DB Lunge (per leg)": ["Goblet Squat", "DB Step-Up (per leg)"],
-  "DB Step-Up (per leg)": ["Goblet Squat", "DB Lunge (per leg)"],
-  "DB Walking Lunge (per leg)": ["Goblet Squat", "DB Step-Up (per leg)"],
-  "DB Bicep Curl": ["DB Overhead Tricep Extension"],
-  "DB Overhead Tricep Extension": ["DB Tricep Kickback"],
-  "DB Tricep Kickback": ["DB Overhead Tricep Extension"],
-  "DB Thruster": ["Goblet Squat", "DB Shoulder Press"],
-  "Plank-To-Row": ["DB Renegade Row"],
-};
-
-const QUOTES = [
-  "Discipline is choosing between what you want now and what you want most.",
-  "The only bad session is the one that didn't happen.",
-  "Progress is slow until it isn't.",
-  "Show up. The rest follows.",
-  "Small weights added consistently beat big weights added rarely.",
-  "Form first, ego last.",
-  "You don't have to be great to start, you have to start to be great.",
-];
-
-const MUSCLE_GROUPS = ["chest", "back", "legs", "shoulders", "arms", "core"];
-
-const BADGES = [
-  { id:"first_session", label:"First Session", check: (s) => s.sessions.length >= 1 },
-  { id:"ten_sessions", label:"10 Sessions", check: (s) => s.sessions.length >= 10 },
-  { id:"fifty_sessions", label:"50 Sessions", check: (s) => s.sessions.length >= 50 },
-  { id:"first_pr", label:"First PR", check: (s) => Object.keys(s.bests).length >= 1 },
-  { id:"streak_4", label:"4 Day Streak", check: (s) => (s.streak || 0) >= 4 },
-  { id:"streak_10", label:"10 Day Streak", check: (s) => (s.streak || 0) >= 10 },
-  { id:"heavy_session", label:"1000kg Session", check: (s) => s.sessions.some(sess => (sess.volume || 0) >= 1000) },
-  { id:"first_cardio", label:"First Conditioning Session", check: (s) => (s.cardioSessions || []).length >= 1 },
-];
-
-// Conditioning activities: sled/machine/cardio work that doesn't fit a weight x reps model.
-const CARDIO_ACTIVITIES = [
-  "Concept2 RowErg",
-  "Concept2 SkiErg",
-  "Concept2 BikeErg",
-  "Sled Tow",
-  "Sled Push",
-  "Assault Bike",
-  "Running",
-  "Cycling",
-  "Jump Rope",
-  "Stair Climber",
-  "Custom",
-];
-
-// Percentage of a working weight used to build a warm-up ramp, with target reps for each step.
-const WARMUP_STEPS = [
-  { pct: 0.5, reps: 8 },
-  { pct: 0.7, reps: 5 },
-  { pct: 0.85, reps: 3 },
-];
-
-// Training max reference table, percentage of e1RM mapped to typical rep range.
-const TRAINING_MAX_PERCENTAGES = [100, 95, 90, 85, 80, 75, 70, 65, 60];
-
-// ---------- Calisthenics ----------
-
-// Exercises logged with reps only (weight field becomes optional added load).
-const BODYWEIGHT_EXERCISES = new Set([
-  "Push-Up","Knee Push-Up","Incline Push-Up","Decline Push-Up","Diamond Push-Up",
-  "Archer Push-Up","Pike Push-Up","Wall Handstand Push-Up",
-  "Pull-Up","Chin-Up","Negative Pull-Up","Australian Row",
-  "Dip","Bench Dip",
-  "Bodyweight Squat","Split Squat","Pistol Squat","Shrimp Squat","Glute Bridge","Nordic Curl",
-  "Plank","Side Plank","Hollow Hold","L-Sit","Hanging Knee Raise","Hanging Leg Raise","Burpee"
-]);
-
-// Ordered easiest -> hardest. Shown in the Progression panel so the next
-// harder variation is always one tap away once reps get easy.
-const PROGRESSION_CHAINS = [
-  ["Incline Push-Up","Knee Push-Up","Push-Up","Decline Push-Up","Diamond Push-Up","Archer Push-Up"],
-  ["Pike Push-Up","Wall Handstand Push-Up"],
-  ["Australian Row","Negative Pull-Up","Chin-Up","Pull-Up"],
-  ["Bench Dip","Dip"],
-  ["Bodyweight Squat","Split Squat","Shrimp Squat","Pistol Squat"],
-  ["Glute Bridge","Nordic Curl"],
-  ["Plank","Hollow Hold","L-Sit"],
-  ["Hanging Knee Raise","Hanging Leg Raise"]
-];
-
-function progressionChainFor(exName){
-  return PROGRESSION_CHAINS.find(chain => chain.includes(exName)) || null;
-}
-
 PLANS["cali3"] = {
   label: "Calisthenics 3 Day",
   minutes: 30,
@@ -311,3 +198,144 @@ PLANS["cali3"] = {
     ]}
   ]
 };
+
+const MUSCLE_GROUPS = ["chest", "back", "legs", "shoulders", "arms", "core"];
+
+// Conditioning activities. Names are stored on saved sessions, so do not rename.
+const CARDIO_ACTIVITIES = [
+  "Concept2 RowErg",
+  "Concept2 SkiErg",
+  "Concept2 BikeErg",
+  "Sled Tow",
+  "Sled Push",
+  "Assault Bike",
+  "Running",
+  "Cycling",
+  "Spinning Bike",
+  "Jump Rope",
+  "Stair Climber",
+  "Custom",
+];
+
+// Exercises logged with reps only. Any weight entered is added load.
+const BODYWEIGHT_EXERCISES = new Set([
+  "Push-Up","Knee Push-Up","Incline Push-Up","Decline Push-Up","Diamond Push-Up",
+  "Archer Push-Up","Pike Push-Up","Wall Handstand Push-Up",
+  "Pull-Up","Chin-Up","Negative Pull-Up","Australian Row",
+  "Dip","Bench Dip",
+  "Bodyweight Squat","Split Squat","Pistol Squat","Shrimp Squat","Glute Bridge","Nordic Curl",
+  "Plank","Side Plank","Hollow Hold","L-Sit","Hanging Knee Raise","Hanging Leg Raise","Burpee"
+]);
+
+const EXTRA_EXERCISES = [
+  // Machines and cables
+  { name:"Converging Chest Press", muscle:"chest" },
+  { name:"Cable Fly", muscle:"chest" },
+  { name:"Angled Leg Press", muscle:"legs" },
+  { name:"Inner Thigh", muscle:"legs" },
+  { name:"Outer Thigh", muscle:"legs" },
+  { name:"Cable Overhead Tricep Extension", muscle:"arms" },
+  { name:"Cable Rope Hammer Curl", muscle:"arms" },
+  { name:"Cable Face Pull", muscle:"shoulders" },
+
+  // Dumbbells
+  { name:"DB Tricep Extension", muscle:"arms" },
+  { name:"DB Wrist Curl", muscle:"arms" },
+  { name:"DB Grip Curl", muscle:"arms" },
+  { name:"DB Hammer Curl", muscle:"arms" },
+  { name:"DB Concentration Curl", muscle:"arms" },
+  { name:"DB Shoulder Shrug", muscle:"shoulders" },
+  { name:"DB Alternating Front Raise", muscle:"shoulders" },
+  { name:"DB Side Raise", muscle:"shoulders" },
+  { name:"DB Reverse Fly", muscle:"shoulders" },
+  { name:"DB Chest Fly", muscle:"chest" },
+  { name:"DB Bow Extension", muscle:"core" },
+  { name:"DB Russian Twist", muscle:"core" },
+  { name:"DB V-Up", muscle:"core" },
+  { name:"DB V-Sit Cross Jab", muscle:"core" },
+  { name:"DB Side Bend", muscle:"core" },
+  { name:"DB Single Arm Row", muscle:"back" },
+  { name:"DB Seesaw Row", muscle:"back" },
+  { name:"DB Floor T Raise", muscle:"back" },
+  { name:"DB Rolls", muscle:"back" },
+  { name:"DB Deadlift", muscle:"legs" },
+  { name:"DB Squat", muscle:"legs" },
+  { name:"DB Sumo Squat", muscle:"legs" },
+  { name:"DB Side Lunge", muscle:"legs" },
+  { name:"DB Hip Raise", muscle:"legs" },
+  { name:"DB Farmer's Walk", muscle:"core" },
+  { name:"DB Swing", muscle:"legs" },
+  { name:"DB Plank T", muscle:"core" },
+  { name:"DB Woodchop", muscle:"core" },
+
+  // Chest
+  { name:"DB Decline Press", muscle:"chest" },
+  { name:"DB Incline Fly", muscle:"chest" },
+  { name:"DB Squeeze Press", muscle:"chest" },
+  { name:"DB Single-Arm Press", muscle:"chest" },
+  { name:"DB Floor Press", muscle:"chest" },
+
+  // Back
+  { name:"DB Chest-Supported Row", muscle:"back" },
+  { name:"DB Kroc Row", muscle:"back" },
+  { name:"DB Yates Row", muscle:"back" },
+
+  // Legs
+  { name:"DB Bulgarian Split Squat", muscle:"legs" },
+  { name:"DB Single-Leg Deadlift", muscle:"legs" },
+  { name:"DB Curtsy Lunge", muscle:"legs" },
+  { name:"DB Reverse Lunge", muscle:"legs" },
+  { name:"DB Box Step-Down", muscle:"legs" },
+  { name:"DB Glute Bridge", muscle:"legs" },
+
+  // Shoulders
+  { name:"DB Arnold Press", muscle:"shoulders" },
+  { name:"DB Upright Row", muscle:"shoulders" },
+  { name:"DB Cuban Press", muscle:"shoulders" },
+  { name:"DB W Raise", muscle:"shoulders" },
+  { name:"DB Push Press", muscle:"shoulders" },
+
+  // Arms
+  { name:"DB Incline Curl", muscle:"arms" },
+  { name:"DB Zottman Curl", muscle:"arms" },
+  { name:"DB Skull Crusher", muscle:"arms" },
+  { name:"DB Close-Grip Press", muscle:"arms" },
+  { name:"DB Preacher Curl", muscle:"arms" },
+  { name:"DB Reverse Curl", muscle:"arms" },
+  { name:"DB Tricep Dip", muscle:"arms" },
+
+  // Core
+  { name:"DB Sit-Up", muscle:"core" },
+  { name:"DB Dead Bug", muscle:"core" },
+  { name:"DB Overhead Carry", muscle:"core" },
+  { name:"DB Suitcase Carry", muscle:"core" },
+  { name:"DB Toe Touch", muscle:"core" },
+];
+
+const CALISTHENICS_EXERCISES = [
+  { name:"Push-Up", muscle:"chest" }, { name:"Knee Push-Up", muscle:"chest" },
+  { name:"Incline Push-Up", muscle:"chest" }, { name:"Decline Push-Up", muscle:"chest" },
+  { name:"Diamond Push-Up", muscle:"arms" }, { name:"Archer Push-Up", muscle:"chest" },
+  { name:"Pike Push-Up", muscle:"shoulders" }, { name:"Wall Handstand Push-Up", muscle:"shoulders" },
+  { name:"Pull-Up", muscle:"back" }, { name:"Chin-Up", muscle:"arms" },
+  { name:"Negative Pull-Up", muscle:"back" }, { name:"Australian Row", muscle:"back" },
+  { name:"Dip", muscle:"chest" }, { name:"Bench Dip", muscle:"arms" },
+  { name:"Bodyweight Squat", muscle:"legs" }, { name:"Split Squat", muscle:"legs" },
+  { name:"Shrimp Squat", muscle:"legs" }, { name:"Pistol Squat", muscle:"legs" },
+  { name:"Glute Bridge", muscle:"legs" }, { name:"Nordic Curl", muscle:"legs" },
+  { name:"Plank", muscle:"core" }, { name:"Side Plank", muscle:"core" },
+  { name:"Hollow Hold", muscle:"core" }, { name:"L-Sit", muscle:"core" },
+  { name:"Hanging Knee Raise", muscle:"core" }, { name:"Hanging Leg Raise", muscle:"core" },
+  { name:"Burpee", muscle:"core" }
+];
+
+function exerciseLibrary(){
+  const seen = new Map();
+  Object.values(PLANS).forEach(p => p.days.forEach(d => d.exercises.forEach(e => {
+    if(!seen.has(e.name)) seen.set(e.name, { name: e.name, muscle: e.muscle });
+  })));
+  EXTRA_EXERCISES.concat(CALISTHENICS_EXERCISES).forEach(e => {
+    if(!seen.has(e.name)) seen.set(e.name, e);
+  });
+  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
