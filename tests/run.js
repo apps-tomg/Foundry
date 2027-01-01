@@ -595,6 +595,39 @@ tests['notes: the latest one shows during the workout, and only for that lift'] 
   await at('Seated Cable Row'); assert.strictEqual(await noted(), '');
 };
 
+tests['finish screen: change since last time, and new bests'] = async t => {
+  const on = (d, day, lifts) => ({ id: 's' + d, date: iso(d * DAY), day, plan: 'personal', lifts: Object.fromEntries(Object.entries(lifts).map(([n, sets]) => [n, { sets: sets.map(([w, r]) => ({ w, r })), note: '' }])) });
+  await t.open({ local: JSON.stringify(legacy({ sessions: [
+    on(2, 'Gym B', { 'Leg Press': [[90, 5]], Curl: [[20, 10]] }),               // newer, but another workout
+    on(7, 'Gym A', { 'Leg Press': [[70, 12], [70, 10]], 'Seated Cable Row': [[45, 12]], 'Cable Fly': [[40, 12]], 'Old Press': [[30, 10]] }),
+    on(30, 'Gym A', { 'Seated Cable Row': [[60, 8]] })
+  ] })) });
+  const report = lifts => t.page.evaluate(l => {
+    const s = { id: 'now', date: new Date().toISOString(), day: 'Gym A', lifts: Object.fromEntries(Object.entries(l).map(([n, sets]) => [n, { sets: sets.map(([w, r]) => ({ w, r })), note: '' }])) };
+    return Object.fromEntries(sessionReport(s).lifts.map(x => [x.name, [x.change && x.change.text, x.best]]));
+  }, lifts);
+  assert.deepStrictEqual(await report({ 'Leg Press': [[80, 8]], 'Seated Cable Row': [[45, 12], [45, 11]], 'Cable Fly': [[40, 12]], 'Curl': [[20, 11]], 'Brand New': [[10, 10]] }), {
+    'Leg Press': ['+10 kg', false],                                              // 90 was lifted on another day
+    'Seated Cable Row': ['+11 reps', false], 'Cable Fly': ['Level', false],
+    'Curl': [null, true], 'Brand New': [null, false]                             // nothing to beat is not a best
+  });
+  assert.deepStrictEqual(await report({ 'Leg Press': [[95, 3]], 'Seated Cable Row': [[41, 12]] }), { 'Leg Press': ['+25 kg', true], 'Seated Cable Row': ['\u22124 kg', false] });
+  await t.page.evaluate(() => joinLifts('New Press', 'Old Press'));
+  assert.deepStrictEqual(await report({ 'New Press': [[32, 10]] }), { 'New Press': ['+2 kg', true] });
+};
+
+tests['finish screen: shown after a real workout, and on a first one'] = async t => {
+  await t.open({ local: JSON.stringify(legacy()) });
+  await t.page.evaluate(() => { ui.dayPick = state.plan.days.findIndex(d => d.name === 'Gym A'); render(); });
+  await t.tap('start'); await t.page.evaluate(() => { goToExercise(state.active.exercises.find(e => e.name === 'Leg Press').id); render(); });
+  await t.tap('step', '[data-w=w][data-d="1"]'); await t.log(1); await t.tap('leave'); await t.tap('finish');
+  const text = await t.text();
+  assert.match(text, /1 new best/); assert.match(text, /Since /); assert.match(text, /Leg Press[^+]*New best\s+\+\d+ kg/);
+  await t.open({ local: JSON.stringify(legacy({ sessions: [] })) });
+  await t.tap('start'); await t.log(1); await t.tap('leave'); await t.tap('finish');
+  assert.match(await t.text(), /What you did/); assert.doesNotMatch(await t.text(), /New best/i);
+};
+
 const wake = t => t.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
 tests['daily summary: PIN and plan, once a day, also when left open overnight'] = async t => {
@@ -673,6 +706,8 @@ for(const [width, height, text] of [[320, 568, 17], [375, 667, 17], [393, 852, 1
     await t.tap('lift'); await check('joined lift'); await t.tap('join'); await check('join'); await t.tap('closeSheet'); await t.tap('go', '[data-v=block]');
     await t.page.evaluate(() => { state.blocks.unshift({ id: 'a', start: dateKey(mondayOf(Date.now(), -7)) }); render(); }); await t.tap('blockAt'); await check('finished block');
     await t.tap('go', '[data-v=history]');
+    await t.page.evaluate(() => { const d = state.sessions[0]; d.durationSeconds = 2040; state.sessions.push({ id: 'old', day: d.day, dayId: d.dayId, date: new Date(Date.now() - 40 * 864e5).toISOString(), lifts: Object.fromEntries(Object.keys(d.lifts).map(n => [n, { sets: [{ w: 5, r: 5 }], note: '' }])) }); ui.done = d; go('done'); }); await check('done');
+    if(!/New best/.test(await t.text())) problems.push('no best shown'); await t.tap('go', '[data-v=history]');
     await t.tap('act'); await check('activity'); await t.tap('day'); await t.tap('editSaved'); await check('savedCardio');
     await t.tap('closeSheet'); await t.tap('closeSheet'); await t.tap('go', '[data-v=today]'); await t.tap('discard'); await check('confirm');
     await t.tap('closeSheet'); await t.tap('cardio'); await check('cardio');

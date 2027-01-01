@@ -330,6 +330,33 @@ function nextDayIndex(){
   return 0;
 }
 
+// ---------- Finished workout ----------
+
+function liftSets(session, name){
+  return Object.keys(session.lifts).filter(n => liftName(n) === liftName(name)).flatMap(n => session.lifts[n].sets);
+}
+// Top weight counts first, then every rep done at that weight.
+function setsChange(now, before){
+  const a = topSet(before), b = topSet(now), w = Math.round((b.w - a.w) * 100) / 100;
+  const reps = sets => sets.filter(x => x.w === b.w).reduce((n, x) => n + x.r, 0);
+  const diff = w || reps(now) - reps(before), size = Math.abs(diff), unit = w ? WU() : size === 1 ? 'rep' : 'reps';
+  return { dir: Math.sign(diff), text: diff ? `${diff > 0 ? '+' : '\u2212'}${size} ${unit}` : 'Level' };
+}
+// Each lift against the last time this workout was done. A best is a heavier set
+// than ever, or more reps than ever at the heaviest weight, and needs a past
+// session to beat.
+function sessionReport(session){
+  const older = state.sessions.filter(s => s.id !== session.id && new Date(s.date) < new Date(session.date));
+  const last = older.find(s => s.dayId && session.dayId ? s.dayId === session.dayId : s.day === session.day) || null;
+  const names = [...new Set(Object.keys(session.lifts).map(liftName))];
+  const lifts = names.map(name => {
+    const sets = liftSets(session, name), past = older.flatMap(s => liftSets(s, name)), before = last ? liftSets(last, name) : [];
+    const top = topSet(sets), best = past.length ? topSet(past) : null;
+    return { name, sets, change: before.length ? setsChange(sets, before) : null, best: !!best && (top.w > best.w || (top.w === best.w && top.r > best.r)) };
+  }).filter(l => l.sets.length);
+  return { last, lifts };
+}
+
 // ---------- Blocks ----------
 
 const BLOCK_WEEKS = 5;

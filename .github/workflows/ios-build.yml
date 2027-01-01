@@ -10,7 +10,7 @@ jobs:
     # macos-latest has no Xcode 27. This GitHub image does.
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # Apple rejects uploads built with anything older than Xcode 27 from
       # April 2027. Until then, fall back to the newest version installed.
@@ -36,7 +36,7 @@ jobs:
           sudo xcode-select -s "$APP/Contents/Developer"
           xcodebuild -version
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
 
@@ -134,7 +134,7 @@ jobs:
           xcodebuild -exportArchive -archivePath $RUNNER_TEMP/App.xcarchive -exportPath $RUNNER_TEMP/export -exportOptionsPlist ExportOptions.plist
 
       - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Foundry-ipa
           path: ${{ runner.temp }}/export/*.ipa

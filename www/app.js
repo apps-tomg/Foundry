@@ -302,9 +302,11 @@ function viewWorkout(){
 }
 
 function viewDone(){
-  const n = Object.values(ui.done.lifts).reduce((c, l) => c + l.sets.length, 0);
+  const n = Object.values(ui.done.lifts).reduce((c, l) => c + l.sets.length, 0), { last, lifts } = sessionReport(ui.done), bests = lifts.filter(l => l.best).length;
   const mins = Math.round((ui.done.durationSeconds || 0) / 60);
-  return `<main class="page"><div class="finished"><b>${n}</b><h1 class="sm">${n === 1 ? 'set' : 'sets'} done. Session saved.</h1>${mins ? `<p class="muted">${mins} min</p>` : ''}</div></main>
+  return `<main class="page"><div class="finished"><b>${n}</b><h1 class="sm">${n === 1 ? 'set' : 'sets'} done. Session saved.</h1><p class="muted">${[mins && `${mins} min`, bests && plural(bests, 'new best')].filter(Boolean).join(', ')}</p></div>
+    <section><h2>${last ? `Since ${dateText(last.date, { weekday: 'long', day: 'numeric', month: 'long' })}` : 'What you did'}</h2><div class="rows lead">${lifts.map(l =>
+      `<div class="row"><span><b>${esc(l.name)}</b><small>${esc(setsText(l.sets))}</small>${l.best ? '<small class="best">New best</small>' : ''}</span>${l.change ? `<strong class="${l.change.dir > 0 ? 'up' : 'muted'}">${l.change.text}</strong>` : ''}</div>`).join('')}</div></section></main>
     <div class="foot last"><button type="button" class="main" data-a="go" data-v="history">See history</button>${withPin('<button type="button" class="quiet" data-a="go" data-v="today">Done</button>')}</div>`;
 }
 
