@@ -14,6 +14,7 @@ Both old "Fix first" items are resolved by the rebuild. Every logged set is save
 - **Text size.** `style.css` uses rem, and `fitText()` in `app.js` scales it from the iPhone's text size, from standard up to 130%. It also sets the `short` and `narrow` classes that replaced the size media queries. Use rem for new sizes.
 - **Calendar.** A filled day is lifting, and a line under the date is cardio. A day can have both.
 - **Build files** are kept for 3 days.
+- **Gym PIN.** Set in Settings, stored in `state.settings.gymPin`, and shown from a button on Today and the finished screen. Never put the real PIN in the repo.
 
 ## Added since the design
 

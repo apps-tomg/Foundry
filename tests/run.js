@@ -426,6 +426,23 @@ tests['text size follows the iPhone, within limits'] = async t => {
   assert.strictEqual(await t.page.evaluate(() => getComputedStyle(document.documentElement).fontSize), '16px');
 };
 
+tests['gym PIN: hidden until set, keeps leading zeros, survives a reload'] = async t => {
+  await t.open({ local: JSON.stringify(legacy()) });
+  assert.doesNotMatch(await t.text(), /Gym PIN/);
+  await t.tap('go', '[data-v=plan]'); await t.tap('settings'); await t.tap('editPin');
+  await t.page.fill('#gymPin', '0123 4567'); await t.tap('closeSheet'); await t.tap('closeSheet');
+  await t.page.waitForTimeout(350);
+  assert.strictEqual(JSON.parse(t.native[KEY]).settings.gymPin, '01234567');
+  await t.reload();
+  assert.doesNotMatch(await t.text(), /0123/);                 // only after a tap
+  await t.tap('pin'); assert.match(await t.sheet(), /0123 4567/); await t.tap('closeSheet');
+  await t.tap('start'); await t.log(1); await t.tap('leave'); await t.tap('finish');
+  await t.tap('pin'); assert.match(await t.sheet(), /0123 4567/); await t.tap('closeSheet');
+  await t.reload(); await t.tap('go', '[data-v=plan]'); await t.tap('settings'); await t.tap('editPin');
+  await t.page.fill('#gymPin', ''); await t.tap('closeSheet'); await t.tap('closeSheet'); await t.tap('go', '[data-v=today]');
+  assert.doesNotMatch(await t.text(), /Gym PIN/);
+};
+
 // 17 is the iPhone's standard text size, 14 the smallest, and 53 the largest.
 for(const [width, height, text] of [[320, 568, 17], [375, 667, 17], [393, 852, 17], [440, 956, 17], [393, 852, 14], [320, 568, 53], [375, 667, 53], [393, 852, 53], [440, 956, 53]]){
   tests[`layout at ${width}x${height}, text size ${text}`] = async t => {
@@ -440,13 +457,14 @@ for(const [width, height, text] of [[320, 568, 17], [375, 667, 17], [393, 852, 1
           if(r.width && (r.left < -1 || r.right > w + 1)) out.push('off screen: ' + e.textContent.slice(0, 30));
           if(e.matches('button') && r.width && (r.height < 40)) out.push(`small target ${Math.round(r.height)}: ` + e.textContent.slice(0, 30));
         });
-        document.querySelectorAll('button,h1.month,.nowrap,.count,.field').forEach(e => { if(e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push('cut off: ' + e.textContent.slice(0, 30)); });
+        document.querySelectorAll('button,h1.month,.nowrap,.count,.field,.pin').forEach(e => { if(e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push('cut off: ' + e.textContent.slice(0, 30)); });
         document.querySelectorAll('.foot button, nav button, .sheet > button').forEach(e => { const r = e.getBoundingClientRect(); if(r.width && r.bottom > innerHeight + 1) out.push('below screen: ' + e.textContent); });
         return out;
       });
       bad.forEach(b => problems.push(`${width}x${height} ${where}: ${b}`));
     };
-    await check('today'); await t.tap('otherDay'); await t.tap('start'); await t.log(1, { keepRest: true }); await check('workout');
+    await t.page.evaluate(() => { state.settings.gymPin = '12345678'; render(); });
+    await check('today'); await t.tap('pin'); await check('pin'); await t.tap('closeSheet'); await t.tap('otherDay'); await t.tap('start'); await t.log(1, { keepRest: true }); await check('workout');
     const spill = await t.page.evaluate(() => { const p = document.querySelector('.page'); return p.scrollHeight - p.clientHeight; });
     if(spill > 1 && height > 600 && (text === 17 || height > 700)) problems.push(`${width}x${height} workout needs scrolling by ${spill}px`);
     await t.tap('change'); await check('change'); await t.tap('swap'); await check('picker'); await t.tap('closeSheet'); await t.tap('closeSheet');

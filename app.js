@@ -168,6 +168,12 @@ function targetText(ex){ return ex.amrap ? 'as many as you can' : `${ex.repsMax 
 function stepText(step){ return step === 'stack' ? 'Next plate' : `${step || defaultStep()} ${WU()}`; }
 function topText(sets){ const t = topSet(sets); return t.w ? `${t.w} ${WU()}` : plural(t.r, 'rep'); }
 
+// Shown only once a PIN is saved. It lives in state.settings, never in the code.
+function withPin(button){
+  return state.settings.gymPin ? `<div class="split">${button}<button type="button" class="quiet" data-a="pin">Gym PIN</button></div>` : button;
+}
+function pinText(){ const p = state.settings.gymPin; return p.length === 8 ? p.slice(0, 4) + ' ' + p.slice(4) : p; }
+
 // ---------- Today ----------
 
 function trainedKind(day){
@@ -214,7 +220,7 @@ function viewToday(){
     </section>
   </main>
   <div class="foot">${day.exercises.length ? '<button type="button" class="main" data-a="start">Start</button>' : '<button type="button" class="main" data-a="go" data-v="plan">Open Plan</button>'}
-    <button type="button" class="quiet" data-a="cardio">Log cardio</button></div>${nav()}`;
+    ${withPin('<button type="button" class="quiet" data-a="cardio">Log cardio</button>')}</div>${nav()}`;
 }
 
 function viewUnfinished(){
@@ -274,7 +280,7 @@ function viewDone(){
   const n = Object.values(ui.done.lifts).reduce((c, l) => c + l.sets.length, 0);
   const mins = Math.round((ui.done.durationSeconds || 0) / 60);
   return `<main class="page"><div class="finished"><b>${n}</b><h1 class="sm">${n === 1 ? 'set' : 'sets'} done. Session saved.</h1>${mins ? `<p class="muted">${mins} min</p>` : ''}</div></main>
-    <div class="foot last"><button type="button" class="main" data-a="go" data-v="history">See history</button><button type="button" class="quiet" data-a="go" data-v="today">Done</button></div>`;
+    <div class="foot last"><button type="button" class="main" data-a="go" data-v="history">See history</button>${withPin('<button type="button" class="quiet" data-a="go" data-v="today">Done</button>')}</div>`;
 }
 
 // ---------- Cardio ----------
@@ -480,6 +486,10 @@ const SHEETS = {
       <button type="button" class="main slim" data-a="closeSheet">Done</button><button type="button" class="quiet muted" data-a="removeEx">Remove from ${esc(planDay().name)}</button>`;
   },
 
+  pin: () => `<h2>Gym PIN</h2><p class="pin" aria-label="${state.settings.gymPin.split('').join(' ')}">${pinText()}</p><button type="button" class="main slim" data-a="closeSheet">Done</button>`,
+
+  editPin: () => `<div><h2>Gym PIN</h2><p class="muted">Saved on this phone, and in any backup you make.</p></div><input type="text" inputmode="numeric" id="gymPin" data-i="gymPin" value="${esc(state.settings.gymPin || '')}" maxlength="12" placeholder="Your PIN" aria-label="Gym PIN" autocomplete="off"><button type="button" class="main slim" data-a="closeSheet">Done</button>`,
+
   editDay: () => `<h2>Edit day</h2><input type="text" id="dayName" data-i="dayName" value="${esc(planDay().name)}" maxlength="24" aria-label="Day name" autocomplete="off"><button type="button" class="main slim" data-a="closeSheet">Done</button>${state.plan.days.length > 1 ? '<button type="button" class="quiet muted" data-a="deleteDay">Delete this day</button>' : ''}`,
 
   settings: () => {
@@ -489,6 +499,7 @@ const SHEETS = {
       <div class="field"><span>Alert when rest ends</span><button type="button" class="pill" data-a="alert" aria-pressed="${!!s.notifyRest}">${s.notifyRest ? 'On' : 'Off'}</button></div>
       <div class="field"><span>Weight step</span><span class="set"><button type="button" class="round" data-a="stepLen" data-d="-1" aria-label="Smaller step">&minus;</button><b>${defaultStep()} ${WU()}</b><button type="button" class="round" data-a="stepLen" data-d="1" aria-label="Bigger step">+</button></span></div>
       <div class="field"><span>Units<br><small class="muted small">Changes the label, not saved numbers</small></span><span class="set"><button type="button" class="pill" data-a="units" data-u="kg" aria-pressed="${WU() === 'kg'}">kg</button><button type="button" class="pill" data-a="units" data-u="lb" aria-pressed="${WU() === 'lb'}">lb</button></span></div>
+      <div class="field"><span>Gym PIN<br><small class="muted small">${s.gymPin ? 'Shown from Today' : 'Adds a button to Today'}</small></span><button type="button" class="pill" data-a="editPin">${s.gymPin ? 'Change' : 'Add'}</button></div>
       <div class="field"><span>Back up<br><small class="muted small">${state.lastBackupAt ? `Last backup ${dateText(state.lastBackupAt)}` : 'Not backed up yet'}</small></span><button type="button" class="pill" data-a="backup">Save a copy</button></div>
       <div class="field"><span>Load a backup or plan</span><button type="button" class="pill" data-a="restore">Choose file</button></div>
       ${ui.hasSafety ? '<div class="field"><span>Data from before the rebuild</span><button type="button" class="pill" data-a="oldData">Restore</button></div>' : ''}
@@ -739,6 +750,8 @@ const ACTIONS = {
 
   planDay: d => { ui.planDay = +d.i; render(); },
   addDay: () => { state.plan.days.push({ id: newId('d'), name: `Day ${state.plan.days.length + 1}`, exercises: [] }); ui.planDay = state.plan.days.length - 1; save(); render(); openSheet('editDay'); },
+  pin: () => openSheet('pin'),
+  editPin: () => openSheet('editPin', { back: ui.sheet }),
   editDay: () => openSheet('editDay'),
   deleteDay: () => {
     const i = ui.planDay, day = state.plan.days[i];
@@ -879,6 +892,7 @@ document.addEventListener('input', e => {
   if(d.i === 'q'){ ui.sheet.q = v; document.getElementById('results').innerHTML = pickerResults(ui.sheet); return; }
   if(d.i === 'setup'){ if(v.trim()) state.machineSetups[d.n] = v.trim(); else delete state.machineSetups[d.n]; saveSoon(); }
   if(d.i === 'note'){ state.active.exercises.find(x => x.id === d.id).note = v.trim(); saveSoon(); }
+  if(d.i === 'gymPin'){ state.settings.gymPin = e.target.value = v.replace(/\D/g, ''); saveSoon(); }
   if(d.i === 'dayName'){ planDay().name = v.trim() || `Day ${ui.planDay + 1}`; saveSoon(); }
 });
 document.addEventListener('keydown', e => {
