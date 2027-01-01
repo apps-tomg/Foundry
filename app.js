@@ -22,11 +22,33 @@ const ICONS = {
   grip: '<path d="M5 9h14M5 15h14"/>',
   settings: '<path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/>'
 };
-const icon = (n, size) => `<svg width="${size || 22}" height="${size || 22}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+const icon = (n, size) => `<svg style="width:${(size || 22) / 16}rem;height:${(size || 22) / 16}rem" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 
 function haptic(){
   try{ window.Capacitor.Plugins.Haptics.impact({ style: 'LIGHT' }).catch(() => {}); }catch(e){}
 }
+
+// Scales every size in style.css with the iPhone's text size setting. Capped so
+// the layout never gets narrower than 280 points, and never below standard size,
+// which would make the buttons too small to tap.
+function systemTextSize(){
+  if(!navigator.maxTouchPoints || !CSS.supports('font', '-apple-system-body')) return 17;
+  const probe = document.createElement('span');
+  probe.style.cssText = 'font:-apple-system-body;position:absolute;visibility:hidden';
+  probe.textContent = 'x';
+  document.body.appendChild(probe);
+  const size = parseFloat(getComputedStyle(probe).fontSize);
+  probe.remove();
+  return size || 17;
+}
+function fitText(){
+  const root = document.documentElement, most = Math.min(1.3, Math.max(1, innerWidth / 280));
+  const scale = Math.max(1, Math.min(most, systemTextSize() / 17));
+  root.style.fontSize = 16 * scale + 'px';
+  root.classList.toggle('short', innerHeight / scale <= 740);
+  root.classList.toggle('narrow', innerWidth / scale <= 360);
+}
+window.addEventListener('resize', fitText);
 
 let toastTimer = null, toastUndo = null;
 function showToast(msg, opts){
@@ -188,7 +210,7 @@ function viewToday(){
       <div class="rows lead">${day.exercises.map(ex => {
         const h = liftHistory(ex.name)[0];
         return `<div class="row"><span><b>${esc(ex.name)}</b><small>${plural(ex.sets, 'set')}${ex.amrap ? ', ' + targetText(ex) : ' of ' + repsText(ex)}</small></span><strong>${h ? topText(h.sets) : `<span class="muted">${ex.start && ex.start.w ? `${ex.start.w} ${WU()}` : 'New'}</span>`}</strong></div>`;
-      }).join('') || '<p class="muted" style="padding:18px 0">Nothing on this day yet. Add exercises in Plan.</p>'}</div>
+      }).join('') || '<p class="muted" style="padding:1.125rem 0">Nothing on this day yet. Add exercises in Plan.</p>'}</div>
     </section>
   </main>
   <div class="foot">${day.exercises.length ? '<button type="button" class="main" data-a="start">Start</button>' : '<button type="button" class="main" data-a="go" data-v="plan">Open Plan</button>'}
@@ -200,7 +222,7 @@ function viewUnfinished(){
   const when = fresh ? `Started ${new Date(a.startedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}, not finished` : `${dateText(a.savedAt, { weekday: 'long', day: 'numeric', month: 'long' })}, not finished`;
   return `<main class="page">
     <header class="top"><div><span class="muted">${when}</span><h1>${esc(a.dayName)}</h1></div></header>
-    <p style="font-size:18px">${plural(n, 'set')} saved.${fresh && ex ? ` Next: ${esc(ex.name)}.` : ''}</p>
+    <p style="font-size:1.125rem">${plural(n, 'set')} saved.${fresh && ex ? ` Next: ${esc(ex.name)}.` : ''}</p>
     <div class="rows lead">${a.exercises.map(e => {
       const sets = loggedSets(e);
       return `<div class="row"><span><b>${esc(e.name)}</b><small>${sets.length ? esc(setsText(sets)) : e.sets.length ? 'Skipped' : 'Not started'}</small></span><span class="dots" role="img" aria-label="${sets.length} of ${e.setCount} sets logged">${Array.from({ length: e.setCount }, (_, i) => `<i class="${i < sets.length ? 'on' : ''}"></i>`).join('')}</span></div>`;
@@ -232,7 +254,7 @@ function viewWorkout(){
   const resting = !edit && restLeft() > 0;
   return `<main class="page work">
     <div class="bar"><button type="button" class="round" data-a="leave" aria-label="Leave workout. Progress is saved">${icon('down', 20)}</button>
-      <span class="muted">Exercise ${at + 1} of ${a.exercises.length}</span>
+      <span class="muted count"><span class="word">Exercise </span>${at + 1} of ${a.exercises.length}</span>
       <button type="button" class="pill" data-a="change">Change</button></div>
     <button type="button" class="name" data-a="how" data-n="${esc(ex.name)}" aria-label="${esc(ex.name)}. Tap for instructions"><h1 class="sm">${esc(ex.name)}</h1></button>
     <p class="muted">Target ${targetText(ex.target)}${setup ? `. ${esc(setup)}` : ''}</p>
@@ -275,10 +297,10 @@ function viewCardio(){
   const pace = cardioPace(c), last = cardioPaceSeries(state, c.activity).pop();
   return `<main class="page work">
     <div class="bar"><button type="button" class="round" data-a="closeCardio" aria-label="Close">${icon('down', 20)}</button></div>
-    <h1 class="sm" style="margin-bottom:16px">Log cardio</h1>
+    <h1 class="sm" style="margin-bottom:1rem">Log cardio</h1>
     <div class="chips">${recentActivities().map(n => `<button type="button" class="pill" data-a="activity" data-n="${esc(n)}" aria-pressed="${n === c.activity}">${esc(n.replace('Concept2 ', ''))}</button>`).join('')}<button type="button" class="pill" data-a="moreActivities">More</button></div>
     <div class="steps">${stepper('min', c.minutes, 'minutes', 'time')}${cal ? stepper('cal', c.calories, 'calories, optional', 'calories') : stepper('dist', c.distance, 'metres, optional', 'distance')}</div>
-    <p class="muted" style="text-align:center;min-height:23px">${pace ? esc(pace.value) + (last ? `. Last time ${esc(last.pace.value)}.` : '.') : ''}</p>
+    <p class="muted" style="text-align:center;min-height:1.4375rem">${pace ? esc(pace.value) + (last ? `. Last time ${esc(last.pace.value)}.` : '.') : ''}</p>
   </main><div class="foot last"><button type="button" class="main" data-a="saveCardio">Save</button></div>`;
 }
 
@@ -288,17 +310,19 @@ function calendar(){
   const m = ui.month, first = (new Date(m.y, m.m, 1).getDay() + 6) % 7, count = new Date(m.y, m.m + 1, 0).getDate();
   let html = 'MTWTFSS'.split('').map(l => `<small aria-hidden="true">${l}</small>`).join('') + '<span></span>'.repeat(first), cardio = false;
   for(let d = 1; d <= count; d++){
-    const date = new Date(m.y, m.m, d), kind = trainedKind(date), today = sameDay(date, Date.now()) ? ' today' : '';
-    if(kind === 'cardio') cardio = true;
-    html += kind ? `<button type="button" class="${kind}${today}" data-a="day" data-t="${date.getTime()}" aria-label="${dateText(date)}, ${kind === 'lift' ? 'workout' : 'cardio'}">${d}</button>` : `<span class="${today}">${d}</span>`;
+    const date = new Date(m.y, m.m, d), today = sameDay(date, Date.now()) ? ' today' : '';
+    const lifted = state.sessions.some(s => sameDay(s.date, date)), moved = state.cardioSessions.some(s => sameDay(s.date, date));
+    const kind = [lifted && 'lift', moved && 'cardio'].filter(Boolean).join(' ');
+    if(moved) cardio = true;
+    html += kind ? `<button type="button" class="${kind}${today}" data-a="day" data-t="${date.getTime()}" aria-label="${dateText(date)}, ${kind.replace('lift', 'workout').replace(' ', ' and ')}">${d}</button>` : `<span class="${today}">${d}</span>`;
   }
-  return `<div class="cal">${html}</div>${cardio ? '<p class="small muted">Darker days are cardio only.</p>' : ''}`;
+  return `<div class="cal">${html}</div>${cardio ? '<p class="small muted">A line under the date means cardio.</p>' : ''}`;
 }
 
 function trend(points, better){
   if(points.length < 2) return '';
   const min = Math.min(...points), span = Math.max(...points) - min;
-  return `<svg width="76" height="36" viewBox="0 0 76 36" aria-hidden="true" style="color:var(--ember);stroke-width:3.5"><polyline points="${points.map((v, i) => {
+  return `<svg viewBox="0 0 76 36" aria-hidden="true" style="width:4.75rem;height:2.25rem;color:var(--ember);stroke-width:3.5"><polyline points="${points.map((v, i) => {
     const up = span ? (v - min) / span : 0.5;
     return `${3 + i * 70 / (points.length - 1)},${3 + 30 * (better === 'low' ? up : 1 - up)}`;
   }).join(' ')}"/></svg>`;
@@ -322,7 +346,7 @@ function viewHistory(){
   const shown = ui.allLifts ? names : names.slice(0, 8), acts = [...new Set(state.cardioSessions.map(s => s.activity))];
   return `<main class="page">
     <header class="top"><div><span class="muted">${plural(lifts, 'workout')}${cardio ? `, ${cardio} cardio` : ''}</span><h1 class="month">${new Date(m.y, m.m, 1).toLocaleDateString('en-GB', m.y === now.getFullYear() ? { month: 'long' } : { month: 'short', year: 'numeric' })}</h1></div>
-      <div style="flex-direction:row;gap:8px"><button type="button" class="round" data-a="month" data-d="-1" aria-label="Previous month">${icon('back', 20)}</button><button type="button" class="round" data-a="month" data-d="1" aria-label="Next month"${isNow ? ' disabled style="opacity:.35"' : ''}>${icon('next', 20)}</button></div></header>
+      <div style="flex-direction:row;gap:0.5rem"><button type="button" class="round" data-a="month" data-d="-1" aria-label="Previous month">${icon('back', 20)}</button><button type="button" class="round" data-a="month" data-d="1" aria-label="Next month"${isNow ? ' disabled style="opacity:.35"' : ''}>${icon('next', 20)}</button></div></header>
     ${calendar()}
     ${names.length ? `<section><h2>Your lifts</h2><div class="rows lead">${shown.map(n => {
       const s = liftSummary(n);
@@ -337,9 +361,9 @@ function viewHistory(){
 
 function bars(items){
   const vals = items.map(x => x.v), min = Math.min(...vals), span = Math.max(...vals) - min;
-  return `<div class="bars">${items.map(x => `<div><b>${esc(x.t)}</b><i style="height:${span ? 60 + 105 * (x.v - min) / span : 110}px"></i><small>${dateText(x.d, { day: 'numeric', month: 'short' })}</small></div>`).join('')}</div>`;
+  return `<div class="bars">${items.map(x => `<div><b>${esc(x.t)}</b><i style="height:${(span ? 60 + 105 * (x.v - min) / span : 110) / 16}rem"></i><small>${dateText(x.d, { day: 'numeric', month: 'short' })}</small></div>`).join('')}</div>`;
 }
-const backBar = `<button type="button" class="quiet muted" data-a="go" data-v="history" style="align-self:flex-start;display:flex;align-items:center;gap:6px">${icon('back', 20)}History</button>`;
+const backBar = `<button type="button" class="quiet muted" data-a="go" data-v="history" style="align-self:flex-start;display:flex;align-items:center;gap:0.375rem">${icon('back', 20)}History</button>`;
 
 function liftAdvice(name, last){
   const ex = planExercise(name), top = topSet(last.sets);
@@ -352,9 +376,9 @@ function liftAdvice(name, last){
 function viewLift(){
   const s = liftSummary(ui.lift), all = liftHistory(ui.lift);
   return `<main class="page">${backBar}<h1 class="sm">${esc(ui.lift)}</h1>
-    <p style="font-size:18px">${s.text}.${esc(liftAdvice(ui.lift, all[0]))}</p>
+    <p style="font-size:1.125rem">${s.text}.${esc(liftAdvice(ui.lift, all[0]))}</p>
     ${bars(s.h.slice(-5).map(x => { const t = topSet(x.sets); return { v: s.weighted ? t.w : t.r, t: s.weighted ? t.w : t.r, d: x.date }; }))}
-    <div class="rows lead">${all.slice(0, 30).map(x => `<div class="row"><span><b>${esc(setsText(x.sets))}</b><small>${dateText(x.date, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</small>${x.note ? `<small>${esc(x.note)}</small>` : ''}</span></div>`).join('')}</div>
+    <div class="rows lead">${all.slice(0, 30).map(x => `<button type="button" class="row" data-a="day" data-t="${new Date(x.date).getTime()}"><span><b>${esc(setsText(x.sets))}</b><small>${dateText(x.date, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</small>${x.note ? `<small>${esc(x.note)}</small>` : ''}</span></button>`).join('')}</div>
     ${infoFor(ui.lift) ? `<button type="button" class="ring" data-a="how" data-n="${esc(ui.lift)}">How to do it</button>` : ''}
   </main>${nav()}`;
 }
@@ -365,9 +389,9 @@ function cardioDetail(s){
 function viewActivity(){
   const all = state.cardioSessions.filter(s => s.activity === ui.activity), series = cardioPaceSeries(state, ui.activity), best = bestCardioPace(series);
   return `<main class="page">${backBar}<h1 class="sm">${esc(ui.activity)}</h1>
-    <p style="font-size:18px">${plural(all.length, 'session')}.${best ? ` Best ${esc(best.pace.value)}.` : ''}</p>
+    <p style="font-size:1.125rem">${plural(all.length, 'session')}.${best ? ` Best ${esc(best.pace.value)}.` : ''}</p>
     ${series.length > 1 ? bars(series.slice(-5).map(x => ({ v: x.pace.higherIsBetter ? x.pace.metric : -x.pace.metric, t: x.pace.value.split(/[ /]/)[0], d: x.date }))) : ''}
-    <div class="rows lead">${all.slice(0, 30).map(s => { const p = cardioPace(s); return `<div class="row"><span><b>${cardioDetail(s)}</b><small>${dateText(s.date, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</small></span><strong>${p ? esc(p.value) : ''}</strong></div>`; }).join('')}</div>
+    <div class="rows lead">${all.slice(0, 30).map(s => { const p = cardioPace(s); return `<button type="button" class="row" data-a="day" data-t="${new Date(s.date).getTime()}"><span><b>${cardioDetail(s)}</b><small>${dateText(s.date, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</small></span><strong>${p ? esc(p.value) : ''}</strong></button>`; }).join('')}</div>
     ${CARDIO_INFO[ui.activity] ? `<p class="muted">${esc(CARDIO_INFO[ui.activity])}</p>` : ''}
   </main>${nav()}`;
 }
@@ -380,8 +404,8 @@ function viewPlan(){
   const day = planDay();
   return `<main class="page">
     <header class="top"><div><span class="muted">${plural(state.plan.days.length, 'day')}</span><h1>Plan</h1></div>
-      <button type="button" class="round" style="width:48px;height:48px;border-radius:24px" data-a="settings" aria-label="Settings">${icon('settings', 24)}</button></header>
-    <div class="chips">${state.plan.days.map((d, i) => `<button type="button" class="pill" style="min-height:52px;border-radius:26px;font-size:17px" data-a="planDay" data-i="${i}" aria-pressed="${i === ui.planDay}">${esc(d.name)}</button>`).join('')}<button type="button" class="pill" style="min-height:52px;border-radius:26px;font-size:22px" data-a="addDay" aria-label="Add a day">+</button></div>
+      <button type="button" class="round" style="width:3rem;height:3rem;border-radius:1.5rem" data-a="settings" aria-label="Settings">${icon('settings', 24)}</button></header>
+    <div class="chips">${state.plan.days.map((d, i) => `<button type="button" class="pill" style="min-height:3.25rem;border-radius:1.625rem;font-size:1.0625rem" data-a="planDay" data-i="${i}" aria-pressed="${i === ui.planDay}">${esc(d.name)}</button>`).join('')}<button type="button" class="pill" style="min-height:3.25rem;border-radius:1.625rem;font-size:1.375rem" data-a="addDay" aria-label="Add a day">+</button></div>
     <div class="rows" id="planRows">${day.exercises.map((ex, i) => `<div class="row plan" data-i="${i}"><span class="grip" aria-hidden="true">${icon('grip', 20)}</span>
       <button type="button" class="grow" data-a="editEx" data-id="${esc(ex.id)}"><b>${esc(ex.name)}</b>${state.machineSetups[ex.name] ? `<small>${esc(state.machineSetups[ex.name])}</small>` : ''}</button>
       <button type="button" class="pill" data-a="editEx" data-id="${esc(ex.id)}" aria-label="Edit ${esc(ex.name)}, ${ex.sets} sets of ${targetText(ex)}">${ex.sets} &times; ${repsText(ex)}</button></div>`).join('') || '<p class="muted">No exercises yet.</p>'}</div>
@@ -399,13 +423,13 @@ const SHEETS = {
   change: s => `<div><h2>Change today</h2><p class="muted small">Only affects this session. Logged sets stay.</p></div>
     <div class="scroll">${state.active.exercises.map(ex => {
       const n = loggedSets(ex).length, open = s.open === ex.id, cur = state.active.cursor && state.active.cursor.exId === ex.id;
-      return `<div style="border-top:1px solid var(--line);padding:5px 0"><button type="button" class="bar" style="width:100%;min-height:48px" data-a="openEx" data-id="${ex.id}" aria-expanded="${open}"><b style="font-size:18px">${esc(ex.name)}</b><span class="small muted nowrap">${isExerciseDone(ex) ? (n ? 'Done' : 'Skipped') : cur ? `Now, ${ex.sets.length} of ${ex.setCount}` : `${ex.sets.length} of ${ex.setCount}`}</span></button>
-      ${open ? `<div style="padding:4px 0 10px;display:flex;flex-direction:column;gap:10px"><div class="chips">${!isExerciseDone(ex) ? `${cur ? '' : `<button type="button" class="pill" data-a="jump" data-id="${ex.id}">Do now</button>`}<button type="button" class="pill" data-a="swap" data-id="${ex.id}">Swap</button><button type="button" class="pill" data-a="skipEx" data-id="${ex.id}">Skip</button>` : ''}</div>
-        <div class="bar"><span class="muted">Sets</span><span style="display:flex;align-items:center;gap:8px"><button type="button" class="round" data-a="sets" data-id="${ex.id}" data-d="-1" aria-label="One set fewer">&minus;</button><b style="min-width:34px;text-align:center;font-size:18px">${ex.setCount}</b><button type="button" class="round" data-a="sets" data-id="${ex.id}" data-d="1" aria-label="One set more">+</button></span></div></div>` : ''}</div>`;
+      return `<div style="border-top:1px solid var(--line);padding:0.3125rem 0"><button type="button" class="bar" style="width:100%;min-height:3rem" data-a="openEx" data-id="${ex.id}" aria-expanded="${open}"><b style="font-size:1.125rem">${esc(ex.name)}</b><span class="small muted nowrap">${isExerciseDone(ex) ? (n ? 'Done' : 'Skipped') : cur ? `Now, ${ex.sets.length} of ${ex.setCount}` : `${ex.sets.length} of ${ex.setCount}`}</span></button>
+      ${open ? `<div style="padding:0.25rem 0 0.625rem;display:flex;flex-direction:column;gap:0.625rem"><div class="chips">${!isExerciseDone(ex) ? `${cur ? '' : `<button type="button" class="pill" data-a="jump" data-id="${ex.id}">Do now</button>`}<button type="button" class="pill" data-a="swap" data-id="${ex.id}">Swap</button><button type="button" class="pill" data-a="skipEx" data-id="${ex.id}">Skip</button>` : ''}</div>
+        <div class="bar"><span class="muted">Sets</span><span style="display:flex;align-items:center;gap:0.5rem"><button type="button" class="round" data-a="sets" data-id="${ex.id}" data-d="-1" aria-label="One set fewer">&minus;</button><b style="min-width:2.125rem;text-align:center;font-size:1.125rem">${ex.setCount}</b><button type="button" class="round" data-a="sets" data-id="${ex.id}" data-d="1" aria-label="One set more">+</button></span></div></div>` : ''}</div>`;
     }).join('')}</div>
     <button type="button" class="ring" data-a="addToday">Add exercise</button>
     <button type="button" class="main slim" data-a="closeSheet">Back to workout</button>
-    <button type="button" class="quiet" style="min-height:40px" data-a="finishEarly">Finish workout now</button>`,
+    <button type="button" class="quiet" style="min-height:2.5rem" data-a="finishEarly">Finish workout now</button>`,
 
   picker: s => `<h2>${esc(s.title)}</h2><input type="search" id="q" data-i="q" value="${esc(s.q || '')}" placeholder="Search or type a new name" aria-label="Search exercises" autocomplete="off">
     <div class="scroll" id="results" style="height:46vh">${pickerResults(s)}</div><button type="button" class="quiet" data-a="closeSheet">Cancel</button>`,
@@ -416,7 +440,7 @@ const SHEETS = {
 
   how: s => {
     const info = infoFor(s.name), muscles = EXERCISE_MUSCLES[INFO_ALIASES[s.name] || s.name];
-    return `<h2>${esc(s.name)}</h2><div class="scroll" style="display:flex;flex-direction:column;gap:14px">${muscles ? `<p class="muted">Works: ${esc(muscles)}</p>` : ''}${info ? `<ol class="how">${info.steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol><p>${esc(info.tip)}</p>` : '<p>No instructions for this one yet.</p>'}</div>
+    return `<h2>${esc(s.name)}</h2><div class="scroll" style="display:flex;flex-direction:column;gap:0.875rem">${muscles ? `<p class="muted">Works: ${esc(muscles)}</p>` : ''}${info ? `<ol class="how">${info.steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol><p>${esc(info.tip)}</p>` : '<p>No instructions for this one yet.</p>'}</div>
       ${s.fields ? '' : `<input type="text" id="setup" data-i="setup" data-n="${esc(s.name)}" value="${esc(state.machineSetups[s.name] || '')}" maxlength="60" placeholder="Machine setting, such as Seat 4" aria-label="Machine setting" autocomplete="off">`}
       <button type="button" class="main slim" data-a="closeSheet">Done</button>`;
   },
@@ -428,9 +452,21 @@ const SHEETS = {
 
   day: s => {
     const lifts = state.sessions.filter(x => sameDay(x.date, s.t)), cardio = state.cardioSessions.filter(x => sameDay(x.date, s.t));
-    return `<h2>${dateText(s.t, { weekday: 'long', day: 'numeric', month: 'long' })}</h2><div class="scroll">${lifts.map(x => `<p class="muted">${esc(x.day)}${x.durationSeconds >= 60 ? `, ${Math.round(x.durationSeconds / 60)} min` : ''}</p><div class="rows lead">${Object.entries(x.lifts).filter(([, l]) => l.sets.length).map(([n, l]) => `<div class="row"><span><b>${esc(n)}</b><small>${esc(setsText(l.sets))}</small>${l.note ? `<small>${esc(l.note)}</small>` : ''}</span></div>`).join('')}</div>`).join('')}
-      ${cardio.length ? `<div class="rows">${cardio.map(x => `<div class="row"><span><b>${esc(x.activity)}</b><small>${cardioDetail(x)}</small>${x.notes ? `<small>${esc(x.notes)}</small>` : ''}</span></div>`).join('')}</div>` : ''}</div><button type="button" class="main slim" data-a="closeSheet">Done</button>`;
+    return `<h2>${dateText(s.t, { weekday: 'long', day: 'numeric', month: 'long' })}</h2><div class="scroll">${lifts.map(x => `<div class="bar"><p class="muted">${esc(x.day)}${x.durationSeconds >= 60 ? `, ${Math.round(x.durationSeconds / 60)} min` : ''}</p><button type="button" class="pill" data-a="editSaved" data-k="sessions" data-i="${state.sessions.indexOf(x)}" aria-label="Edit ${esc(x.day)}">Edit</button></div><div class="rows lead">${Object.entries(x.lifts).filter(([, l]) => l.sets.length).map(([n, l]) => `<div class="row"><span><b>${esc(n)}</b><small>${esc(setsText(l.sets))}</small>${l.note ? `<small>${esc(l.note)}</small>` : ''}</span></div>`).join('')}</div>`).join('')}
+      ${cardio.length ? `<div class="rows">${cardio.map(x => `<div class="row"><span><b>${esc(x.activity)}</b><small>${cardioDetail(x)}</small>${x.notes ? `<small>${esc(x.notes)}</small>` : ''}</span><button type="button" class="pill" data-a="editSaved" data-k="cardioSessions" data-i="${state.cardioSessions.indexOf(x)}" aria-label="Edit ${esc(x.activity)}">Edit</button></div>`).join('')}</div>` : ''}</div><button type="button" class="main slim" data-a="closeSheet">Done</button>`;
   },
+
+  savedWorkout: s => `<div><h2>${esc(s.item.day)}</h2><p class="muted">${dateText(s.item.date, { weekday: 'long', day: 'numeric', month: 'long' })}. Tap a set to change it.</p></div>
+    <div class="scroll">${Object.entries(s.item.lifts).filter(([, l]) => l.sets.length).map(([n, l]) => `<div style="border-top:1px solid var(--line);padding:0.75rem 0;display:flex;flex-direction:column;gap:0.5rem"><b>${esc(n)}</b><div class="chips">${l.sets.map((x, i) => `<button type="button" class="pill" data-a="savedSet" data-n="${esc(n)}" data-i="${i}" aria-label="${esc(n)}, set ${i + 1}, ${setText(x, n)}">${setText(x, n)}</button>`).join('')}</div></div>`).join('')}</div>
+    <button type="button" class="main slim" data-a="closeSheet">Done</button><button type="button" class="quiet muted" data-a="deleteSaved">Delete workout</button>`,
+
+  savedSet: s => `<div><h2>${esc(s.name)}</h2><p class="muted">Set ${s.idx + 1}</p></div>
+    <div class="scroll"><div class="steps">${stepper('w', s.draft.w, WU(), 'weight')}${stepper('r', s.draft.r, 'reps', 'reps')}</div></div>
+    <button type="button" class="main slim" data-a="updateSaved">Update set</button><div class="split"><button type="button" class="quiet muted" data-a="deleteSavedSet">Delete set</button><button type="button" class="quiet" data-a="closeSheet">Cancel</button></div>`,
+
+  savedCardio: s => `<div><h2>${esc(s.item.activity)}</h2><p class="muted">${dateText(s.item.date, { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
+    <div class="scroll"><div class="steps">${stepper('min', s.draft.minutes, 'minutes', 'time')}${usesCalories(s.item.activity) ? stepper('cal', s.draft.calories, 'calories, optional', 'calories') : stepper('dist', s.draft.distance, 'metres, optional', 'distance')}</div></div>
+    <button type="button" class="main slim" data-a="updateSaved">Update</button><div class="split"><button type="button" class="quiet muted" data-a="deleteSaved">Delete</button><button type="button" class="quiet" data-a="closeSheet">Cancel</button></div>`,
 
   editEx: s => {
     const list = planDay().exercises, i = list.findIndex(e => e.id === s.id), ex = list[i];
@@ -440,7 +476,7 @@ const SHEETS = {
       <div class="field"><span>As many reps as you can</span><button type="button" class="pill" data-a="amrap" aria-pressed="${ex.amrap}">${ex.amrap ? 'On' : 'Off'}</button></div>
       ${num('Weight step', 'step', stepText(ex.step), 'weight step')}
       <div class="field"><span>Position</span><span class="set"><button type="button" class="pill" data-a="moveEx" data-d="-1"${i ? '' : ' disabled style="opacity:.35"'}>Up</button><button type="button" class="pill" data-a="moveEx" data-d="1"${i < list.length - 1 ? '' : ' disabled style="opacity:.35"'}>Down</button></span></div>
-      <div class="field" style="padding:12px 0"><input type="text" id="setup" data-i="setup" data-n="${esc(ex.name)}" value="${esc(state.machineSetups[ex.name] || '')}" maxlength="60" placeholder="Machine setting, such as Seat 4" aria-label="Machine setting" autocomplete="off"></div></div>
+      <div class="field" style="padding:0.75rem 0"><input type="text" id="setup" data-i="setup" data-n="${esc(ex.name)}" value="${esc(state.machineSetups[ex.name] || '')}" maxlength="60" placeholder="Machine setting, such as Seat 4" aria-label="Machine setting" autocomplete="off"></div></div>
       <button type="button" class="main slim" data-a="closeSheet">Done</button><button type="button" class="quiet muted" data-a="removeEx">Remove from ${esc(planDay().name)}</button>`;
   },
 
@@ -472,7 +508,7 @@ function pickerResults(s){
   const q = (s.q || '').trim(), words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const hits = pickerItems(s).filter(e => words.every(w => e.name.toLowerCase().includes(w)));
   const exact = hits.some(e => e.name.toLowerCase() === q.toLowerCase());
-  return `<div class="rows lead">${hits.map(e => `<button type="button" class="row" style="min-height:54px;padding:8px 0" data-a="pick" data-n="${esc(e.name)}" data-m="${esc(e.muscle || '')}"><span><b>${esc(e.name)}</b></span><small class="muted">${esc(e.muscle || '')}</small></button>`).join('')}
+  return `<div class="rows lead">${hits.map(e => `<button type="button" class="row" style="min-height:3.375rem;padding:0.5rem 0" data-a="pick" data-n="${esc(e.name)}" data-m="${esc(e.muscle || '')}"><span><b>${esc(e.name)}</b></span><small class="muted">${esc(e.muscle || '')}</small></button>`).join('')}
     ${q && !exact ? `<button type="button" class="row" data-a="pick" data-n="${esc(q)}" data-m="${esc(s.muscle || 'core')}"><span><b>Add "${esc(q)}"</b></span></button>` : ''}</div>`;
 }
 
@@ -546,8 +582,9 @@ function changedInSheet(){
 
 // What a stepper or the keypad edits: [object, field, step, decimals allowed, unit].
 function target(what){
-  const e = ui.editSet || (state.active && state.active.entry), c = state.cardioDraft;
-  const ex = ui.editSet ? state.active.exercises.find(x => x.id === ui.editSet.exId) : currentExercise();
+  const draft = ui.sheet && ui.sheet.draft;
+  const e = draft || ui.editSet || (state.active && state.active.entry), c = draft || state.cardioDraft;
+  const ex = draft ? planExercise(ui.sheet.name) || {} : ui.editSet ? state.active.exercises.find(x => x.id === ui.editSet.exId) : currentExercise();
   return {
     w: () => [e, 'w', 0, true, WU(), ex.step], r: () => [e, 'r', 1, false, 'reps'],
     min: () => [c, 'minutes', 1, true, 'min'], dist: () => [c, 'distance', 100, false, 'm'], cal: () => [c, 'calories', 5, false, 'cal']
@@ -563,7 +600,7 @@ function editedExercise(){ return planDay().exercises.find(e => e.id === ui.shee
 
 // A second tap in the same place must not hit the button that replaced it.
 let primaryAt = 0, zeroOk = null;
-const PRIMARY = new Set(['log', 'endRest', 'saveEdit', 'start', 'resume', 'finish', 'saveCardio']);
+const PRIMARY = new Set(['log', 'endRest', 'saveEdit', 'start', 'resume', 'finish', 'saveCardio', 'updateSaved', 'deleteSaved', 'deleteSavedSet']);
 
 const ACTIONS = {
   go: d => go(d.v),
@@ -592,7 +629,7 @@ const ACTIONS = {
     obj[key] = key === 'w' ? nextWeight(obj.w || 0, dir, weightStep) : Math.max(lowest, round2((obj[key] || 0) + dir * by));
     saveSoon(); render();
   },
-  pad: d => { const [, , , decimal, unit] = target(d.w); openSheet('pad', { what: d.w, decimal, unit, text: '' }); },
+  pad: d => { const [obj, key, , decimal, unit] = target(d.w); openSheet('pad', { obj, key, decimal, unit, text: '', back: ui.sheet }); },
   key: d => {
     const s = ui.sheet;
     if(d.k === 'del') s.text = s.text.slice(0, -1);
@@ -601,9 +638,9 @@ const ACTIONS = {
     renderSheet(false);
   },
   padDone: () => {
-    const s = ui.sheet, [obj, key] = target(s.what), v = parseFloat(s.text);
+    const s = ui.sheet, { obj, key } = s, v = parseFloat(s.text);
     if(!isNaN(v)) obj[key] = key === 'r' || key === 'minutes' ? Math.max(key === 'r' ? 1 : 0.5, v) : round2(v);
-    ui.sheet = null; save(); render();
+    ui.sheet = s.back || null; save(); render();
   },
   log: () => {
     const ex = currentExercise(), id = ex.id + ex.sets.length;
@@ -670,6 +707,32 @@ const ACTIONS = {
     ui.month = { y: m.getFullYear(), m: m.getMonth() }; render();
   },
   day: d => openSheet('day', { t: +d.t }),
+  editSaved: d => {
+    const item = state[d.k][+d.i], x = { list: d.k, item, back: ui.sheet };
+    if(d.k === 'sessions') openSheet('savedWorkout', x);
+    else openSheet('savedCardio', Object.assign(x, { draft: { minutes: item.minutes || 1, distance: item.distance || 0, calories: item.calories || 0 } }));
+  },
+  savedSet: d => {
+    const s = ui.sheet, x = s.item.lifts[d.n].sets[+d.i];
+    openSheet('savedSet', { list: 'sessions', item: s.item, name: d.n, idx: +d.i, draft: { w: Number(x.w) || 0, r: Number(x.r) || 1 }, back: s });
+  },
+  updateSaved: () => {
+    const s = ui.sheet, c = s.draft;
+    changeSaved(s, s.name ? 'Set updated' : 'Cardio updated', item => {
+      if(s.name) Object.assign(item.lifts[s.name].sets[s.idx], c);
+      else Object.assign(item, { minutes: c.minutes, distance: c.distance || null, calories: c.calories || null });
+      return true;
+    });
+  },
+  deleteSavedSet: () => {
+    const s = ui.sheet;
+    changeSaved(s, 'Set deleted', item => {
+      item.lifts[s.name].sets.splice(s.idx, 1);
+      if(!item.lifts[s.name].sets.length) delete item.lifts[s.name];
+      return Object.values(item.lifts).some(l => l.sets.length);
+    });
+  },
+  deleteSaved: () => changeSaved(ui.sheet, ui.sheet.list === 'sessions' ? 'Workout deleted' : 'Cardio deleted', () => false),
   lift: d => { ui.lift = d.n; go('lift'); },
   act: d => { ui.activity = d.n; go('activity'); },
   allLifts: () => { ui.allLifts = true; render(); },
@@ -727,6 +790,33 @@ const ACTIONS = {
     catch(e){ showToast('Could not read the old data', { long: true }); }
   }
 };
+
+// Changes one saved workout or cardio entry, saves, and offers Undo. fn edits the
+// entry and returns false when it should be removed.
+function changeSaved(sheet, message, fn){
+  const { list, item } = sheet, before = JSON.parse(JSON.stringify(item)), at = state[list].indexOf(item);
+  const kept = fn(item);
+  if(!kept) state[list].splice(at, 1);
+  else if(item.lifts) item.volume = sessionVolume(item.lifts);
+  ui.sheet = sheet.back || null;
+  while(ui.sheet && !kept && ui.sheet.item === item) ui.sheet = ui.sheet.back || null;
+  settleHistory();
+  showToast(message, { undo: () => {
+    // Put the old contents back into the same object, so an open sheet stays valid.
+    Object.keys(item).forEach(k => delete item[k]);
+    Object.assign(item, before);
+    if(!state[list].includes(item)) state[list].splice(at, 0, item);
+    if(ui.sheet && ui.sheet.type === 'savedSet') ui.sheet = ui.sheet.back;   // set numbers may have moved
+    settleHistory();
+  } });
+}
+function settleHistory(){
+  const s = ui.sheet;
+  if(s && s.type === 'day' && !trainedKind(s.t)) ui.sheet = null;
+  if(ui.view === 'lift' && !liftHistory(ui.lift).length) ui.view = 'history';
+  if(ui.view === 'activity' && !state.cardioSessions.some(x => x.activity === ui.activity)) ui.view = 'history';
+  save(); render();
+}
 
 function keepSheetOrFinish(){
   if(!state.active.cursor){ ui.sheet = null; complete(); return; }
@@ -835,6 +925,7 @@ document.addEventListener('pointercancel', endDrag);
 // ---------- Launch ----------
 
 document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible') fitText();
   if(!state) return;
   if(document.visibilityState === 'hidden'){ if(state.active || entryTimer) save(); return; }
   if(ui.view === 'today') render(); else tickRest();
@@ -842,6 +933,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => { if(state && (state.active || entryTimer)) save(); });
 
 async function boot(){
+  fitText();
   try{ await bootState(); }
   catch(e){
     // Never carry on with an empty state here: the next save would overwrite

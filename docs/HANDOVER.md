@@ -8,14 +8,12 @@ Foundry is now a personal tracker, with a new interface on top of the existing d
 
 Both old "Fix first" items are resolved by the rebuild. Every logged set is saved at once in `state.active`, and a workout only includes exercises in the plan.
 
-## Next, agreed with Tom on 1 January 2027
+## Built on 1 January 2027, not yet checked on the phone
 
-Start after Tom has used the app for a real session, in a new chat. Ship as one build, and add nothing else until then. Ask before merging.
-
-1. Edit and delete saved workouts and cardio entries from History, with Undo.
-2. Support the iPhone's text size. `style.css` ignores it today. Check every screen at 320 points wide with large text.
-3. Make cardio days on the calendar easier to see (2.1 to 1 against the background now), and tell them apart from lifting days by more than colour.
-4. Keep the IPA artifact for 3 days instead of 90. The repo is public, so others can download it.
+- **Edit and delete history.** Tap a day on the calendar, or a row on a lift or activity page, then Edit. Every change offers Undo.
+- **Text size.** `style.css` uses rem, and `fitText()` in `app.js` scales it from the iPhone's text size, from standard up to 130%. It also sets the `short` and `narrow` classes that replaced the size media queries. Use rem for new sizes.
+- **Calendar.** A filled day is lifting, and a line under the date is cardio. A day can have both.
+- **Build files** are kept for 3 days.
 
 ## Added since the design
 
@@ -34,6 +32,7 @@ The tests run in a headless browser with mocked native plugins. These need a rea
 - Rest alert with the phone locked, and haptics.
 - Backup through the share sheet, and loading a file.
 - Spacing around the status bar and home indicator.
+- Text size: change it in iPhone Settings, then return to Foundry. It should resize without a restart.
 
 ## Known dates
 

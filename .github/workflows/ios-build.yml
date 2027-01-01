@@ -138,6 +138,7 @@ jobs:
         with:
           name: Foundry-ipa
           path: ${{ runner.temp }}/export/*.ipa
+          retention-days: 3
 
       - name: Upload to TestFlight
         env:
