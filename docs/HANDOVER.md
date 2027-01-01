@@ -51,3 +51,16 @@ The tests run in a headless browser with mocked native plugins. These need a rea
 - The Supabase project `zowownchshnwficvjsgq` is no longer used. It may still hold old account data. Delete it only if Tom asks.
 - `privacy.html` describes the old app.
 - Photos, bodyweight, and other old records are kept in the data but not shown.
+
+## Agreed next steps (January 2027)
+
+Tom trains on build 81 for a few sessions first. Then, in this order, fixing his gym notes along the way:
+
+1. **Finish screen:** new bests, and a comparison with the last time he did that workout. Web code only.
+2. **Automatic iCloud backup.** Backup, not sync. The phone stays the only live copy.
+3. **Rest timer on the Lock Screen and Dynamic Island** (Live Activity).
+4. **Apple Watch logging.** He wears one at the gym. Still to confirm: whether he would rather log on it than on the phone. One device owns a workout at a time, and the watch must save every set itself before sending it to the phone.
+
+Items 2 to 4 need native Swift parts, added by the workflow because `ios/` is generated. Items 3 and 4 need their own app IDs and provisioning profiles, and item 2 needs the iCloud capability.
+
+Decided against: a full Swift rewrite, iCloud sync, muscle volume, estimated one-rep max, plateau alerts, extra set types, streaks, photos, measurements, and a custom dashboard. Apple Health waits, apart from anything the watch app needs.
