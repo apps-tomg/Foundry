@@ -63,6 +63,7 @@ Scripts are plain globals loaded in the order at the bottom of `index.html`. `ST
 
 - Be direct. No em dashes in replies or app copy. Use Oxford commas.
 - Read the current code before editing. Do not assume a function exists; grep for it. A previous session shipped a call to an invented function.
+- Permission covers one thing, once. Each merge, build, or database change needs its own yes.
 - Edit in place, keep each change small, and show the verification output.
 - What Tom sees on the device beats theory. If he says it is broken, investigate.
 - Do not call something fixed when only a browser or syntax check has run. Say what still needs checking on the phone.
