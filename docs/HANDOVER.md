@@ -29,7 +29,7 @@ The tests run in a headless browser with mocked native plugins. These need a rea
 ## Known dates
 
 - TestFlight builds expire after 90 days. Today shows a reminder for the last 14.
-- From April 2027, uploads need Xcode 27. The workflow picks the newest installed, warns until then, and fails after.
+- From April 2027, uploads need Xcode 27, so the build runs on GitHub's `xcode-27` image. Apps built with it only open if they use the scene lifecycle, which needs Capacitor 8.5 or later. Do not downgrade it.
 
 ## Loose ends
 

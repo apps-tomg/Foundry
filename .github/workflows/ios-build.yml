@@ -7,7 +7,8 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # macos-latest has no Xcode 27. This GitHub image does.
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
 
@@ -69,7 +70,10 @@ jobs:
         run: npx cap copy ios
 
       - name: Sync Capacitor (resolve SPM packages)
-        run: npx cap sync ios
+        run: |
+          npx cap sync ios
+          # Apps built with the iOS 27 SDK do not open without this. Capacitor adds it from 8.5.
+          grep -q UISceneDelegateClassName ios/App/App/Info.plist || { echo "::error::No scene delegate. The app would not open on iOS 27."; exit 1; }
 
       - name: Set export compliance flag
         run: |
