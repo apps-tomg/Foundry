@@ -580,6 +580,21 @@ tests['colours: readable in both looks'] = async t => {
   }
 };
 
+tests['notes: the latest one shows during the workout, and only for that lift'] = async t => {
+  const data = legacy();
+  data.sessions.push({ date: iso(20 * DAY), day: 'Gym A', plan: 'gym2', lifts: { 'Leg Press': { sets: [{ w: 60, r: 12 }], note: 'older note' } } });
+  data.sessions.unshift({ date: iso(2 * DAY), day: 'Gym A', plan: 'gym2', lifts: { 'Leg Press': { sets: [{ w: 70, r: 12 }], note: '' } } });
+  await t.open({ local: JSON.stringify(data) });
+  const at = n => t.page.evaluate(n => { goToExercise(state.active.exercises.find(e => e.name === n).id); render(); }, n);
+  const noted = async () => (await t.page.locator('.noted').allInnerTexts()).join('|');
+  await t.page.evaluate(() => { ui.dayPick = state.plan.days.findIndex(d => d.exercises.some(e => e.name === 'Leg Press')); render(); });
+  await t.tap('start'); await at('Leg Press');
+  assert.strictEqual(await noted(), 'felt good');                                // skips the newer session with no note
+  await t.page.evaluate(() => { currentExercise().note = '<b>Feet higher</b>'; render(); });
+  assert.strictEqual(await noted(), '<b>Feet higher</b>');
+  await at('Seated Cable Row'); assert.strictEqual(await noted(), '');
+};
+
 const wake = t => t.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
 tests['daily summary: PIN and plan, once a day, also when left open overnight'] = async t => {
@@ -641,6 +656,7 @@ for(const [width, height, text] of [[320, 568, 17], [375, 667, 17], [393, 852, 1
       bad.forEach(b => problems.push(`${width}x${height} ${where}: ${b}`));
     };
     await t.page.evaluate(() => { state.settings.gymPin = '12345678'; render(); });
+    await t.page.evaluate(() => state.sessions.forEach(s => Object.values(s.lifts).forEach(l => { l.note = 'Finally felt the lat work, keep the elbow close and pull to the hip, slower on the way down'; })));
     await t.page.evaluate(() => { state.dailyShown = null; dailySummary(); }); await check('daily'); await t.tap('closeSheet');
     await check('today'); await t.tap('pin'); await check('pin'); await t.tap('closeSheet'); await t.tap('otherDay'); await t.tap('start'); await t.log(1, { keepRest: true }); await check('workout');
     const spill = await t.page.evaluate(() => { const p = document.querySelector('.page'); return p.scrollHeight - p.clientHeight; });

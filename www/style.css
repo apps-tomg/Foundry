@@ -77,6 +77,7 @@ svg{display:block; flex:none; fill:none; stroke:currentColor; stroke-width:2.4; 
 .work{gap:0; padding-bottom:0.25rem;}
 .work h1{margin-top:1.25rem;}
 .work .name{display:block; text-align:left;}
+.noted{margin-top:0.375rem; font-size:0.9375rem; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere;}
 .track{display:grid; grid-template-columns:repeat(var(--n),1fr); gap:0.375rem; margin-top:1rem;}
 .track button,.track div{height:3.875rem; border-radius:1.25rem; display:flex; flex-direction:column; align-items:center; justify-content:center; background:var(--up); color:var(--muted); font-size:0.8125rem; font-weight:700; line-height:1.25; text-align:center; overflow:hidden;}
 .track b{font-size:1.125rem; font-weight:800; white-space:nowrap;}
@@ -163,6 +164,7 @@ svg{display:block; flex:none; fill:none; stroke:currentColor; stroke-width:2.4; 
 :where(.short) .step > button:not(.num){width:3.875rem; height:3.875rem;}
 :where(.short) .steps{gap:0.75rem; padding:0.625rem 0;}
 :where(.short) .work h1{margin-top:0.625rem;}
+:where(.short) .noted{-webkit-line-clamp:1;}
 :where(.short) h1.sm{font-size:1.8125rem;}
 :where(.short) .track{margin-top:0.625rem;}
 :where(.short) .track button, :where(.short) .track div{height:3.375rem;}

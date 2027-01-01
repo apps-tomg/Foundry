@@ -272,6 +272,7 @@ function viewWorkout(){
   if(!ex) return viewToday();
   const entry = edit || a.entry, at = a.exercises.indexOf(ex);
   const last = liftHistory(ex.name)[0], setup = state.machineSetups[ex.name];
+  const noted = ex.note || (liftHistory(ex.name).find(x => x.note) || {}).note;
   const bw = BODYWEIGHT_EXERCISES.has(ex.name);
   const goUp = last && readyToGoUp(ex.target, last.sets, ex.setCount);
   const track = Array.from({ length: ex.setCount }, (_, i) => {
@@ -287,6 +288,7 @@ function viewWorkout(){
       <button type="button" class="pill" data-a="change">Change</button></div>
     <button type="button" class="name" data-a="how" data-n="${esc(ex.name)}" aria-label="${esc(ex.name)}. Tap for instructions"><h1 class="sm">${esc(ex.name)}</h1></button>
     <p class="muted">Target ${targetText(ex.target)}${setup ? `. ${esc(setup)}` : ''}</p>
+    ${noted ? `<p class="noted">${esc(noted)}</p>` : ''}
     ${goUp && !ex.sets.length ? `<p class="note">You hit every set last time. Try ${nextWeight(topSet(last.sets).w, 1, ex.step)} ${WU()}.</p>` : ''}
     <div class="track${ex.setCount > 4 ? ' many' : ''}" style="--n:${ex.setCount > 5 ? 5 : ex.setCount}">${track}</div>
     <div class="steps">${stepper('w', entry.w, bw ? WU() + ' added' : WU(), 'weight')}${stepper('r', entry.r, 'reps', 'reps')}</div>

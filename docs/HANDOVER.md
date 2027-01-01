@@ -16,6 +16,7 @@ Both old "Fix first" items are resolved by the rebuild. Every logged set is save
 - **Build files** are kept for 3 days.
 - **Gym PIN.** Set in Settings, stored in `state.settings.gymPin`, and shown from a button on Today and the finished screen. Never put the real PIN in the repo.
 - **Colours.** `settings.look` is dark (default), light, or auto. Ignore `settings.theme`, which is from the old app.
+- **Notes.** The workout screen shows today's note for the exercise, or else the latest one, in two lines at most.
 - **Daily summary.** The PIN and the day's plan open by themselves on the first open of each day (`dailySummary()`). Skipped during a workout, or once one is logged that day. Tom asked for this, so it is the one exception to showing no prompts.
 - **5-week blocks.** `state.blocks` holds only an id and a start date (a Monday). The table and summary are worked out from saved workouts each time, so moving or deleting a block never changes a workout.
 - **Joined lifts.** `state.joined` maps a lift's name to the name it is shown under. Saved workouts keep their original names, so separating is always possible. Use `liftHistory()` and `liftName()`, never `session.lifts[name]`, to look up history.
