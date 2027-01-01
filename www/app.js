@@ -201,11 +201,33 @@ function todayIndex(){
   return ui.dayPick !== null && ui.dayPick < n ? ui.dayPick : nextDayIndex();
 }
 
+function dayMinutes(day){
+  const sets = day.exercises.reduce((n, e) => n + e.sets, 0);
+  return sets ? Math.max(5, Math.round(sets * ((state.settings.restSeconds || 60) + 45) / 300) * 5) : 0;
+}
+
+// The PIN and today's plan, on the first open of each day. It stays out of the
+// way once training has started or is done, and never covers a screen in use.
+function dailySummary(){
+  const today = dateKey(new Date());
+  if(state.dailyShown === today || state.active || ui.sheet || ui.view === 'cardio') return;
+  if(state.sessions.some(s => dateKey(new Date(s.date)) === today)) return;
+  state.dailyShown = today;
+  ui.dayPick = null;
+  save();
+  if(ui.view !== 'today') go('today'); else render();
+  openSheet('daily');
+}
+function dailyRow(ex){
+  const last = liftHistory(ex.name)[0], top = last && topSet(last.sets), up = last && readyToGoUp(ex, last.sets, ex.sets);
+  const weight = up ? `${nextWeight(top.w, 1, ex.step)} ${WU()}` : top ? (top.w ? `${top.w} ${WU()}` : '') : ex.start && ex.start.w ? `${ex.start.w} ${WU()}` : 'New';
+  return `<div class="row"><span><b>${esc(ex.name)}</b><small>${up ? `Up from ${top.w} ${WU()}` : `${plural(ex.sets, 'set')}${ex.amrap ? ', ' : ' of '}${ex.amrap ? targetText(ex) : repsText(ex)}`}</small></span><strong${up ? ' class="up"' : ''}>${weight}</strong></div>`;
+}
+
 function viewToday(){
   if(state.active) return viewUnfinished();
   const days = state.plan.days, i = todayIndex(), day = days[i], other = days[(i + 1) % days.length];
-  const left = buildDaysLeft(), sets = day.exercises.reduce((n, e) => n + e.sets, 0);
-  const mins = Math.max(5, Math.round(sets * ((state.settings.restSeconds || 60) + 45) / 300) * 5);
+  const left = buildDaysLeft(), mins = dayMinutes(day);
   return `<main class="page">
     <header class="top"><div><span class="muted">${dateText(Date.now(), { weekday: 'long', day: 'numeric', month: 'long' })}</span><h1>${esc(day.name)}</h1></div>
       ${days.length > 1 ? `<button type="button" class="pill" data-a="otherDay">${esc(other.name)} instead</button>` : ''}</header>
@@ -213,7 +235,7 @@ function viewToday(){
     ${blockRow(false)}
     ${left !== null && left <= 14 ? `<p class="note">${left > 0 ? `This TestFlight build expires in ${plural(left, 'day')}.` : 'This TestFlight build has expired.'} Run a new build to keep using Foundry.</p>` : ''}
     <section>
-      <div class="bar small muted"><span>${plural(day.exercises.length, 'exercise')}${sets ? `, about ${mins} min` : ''}</span><span>Last time</span></div>
+      <div class="bar small muted"><span>${plural(day.exercises.length, 'exercise')}${mins ? `, about ${mins} min` : ''}</span><span>Last time</span></div>
       <div class="rows lead">${day.exercises.map(ex => {
         const h = liftHistory(ex.name)[0];
         return `<div class="row"><span><b>${esc(ex.name)}</b><small>${plural(ex.sets, 'set')}${ex.amrap ? ', ' + targetText(ex) : ' of ' + repsText(ex)}</small></span><strong>${h ? topText(h.sets) : `<span class="muted">${ex.start && ex.start.w ? `${ex.start.w} ${WU()}` : 'New'}</span>`}</strong></div>`;
@@ -250,6 +272,7 @@ function viewWorkout(){
   if(!ex) return viewToday();
   const entry = edit || a.entry, at = a.exercises.indexOf(ex);
   const last = liftHistory(ex.name)[0], setup = state.machineSetups[ex.name];
+  const noted = ex.note || (liftHistory(ex.name).find(x => x.note) || {}).note;
   const bw = BODYWEIGHT_EXERCISES.has(ex.name);
   const goUp = last && readyToGoUp(ex.target, last.sets, ex.setCount);
   const track = Array.from({ length: ex.setCount }, (_, i) => {
@@ -265,6 +288,7 @@ function viewWorkout(){
       <button type="button" class="pill" data-a="change">Change</button></div>
     <button type="button" class="name" data-a="how" data-n="${esc(ex.name)}" aria-label="${esc(ex.name)}. Tap for instructions"><h1 class="sm">${esc(ex.name)}</h1></button>
     <p class="muted">Target ${targetText(ex.target)}${setup ? `. ${esc(setup)}` : ''}</p>
+    ${noted ? `<p class="noted">${esc(noted)}</p>` : ''}
     ${goUp && !ex.sets.length ? `<p class="note">You hit every set last time. Try ${nextWeight(topSet(last.sets).w, 1, ex.step)} ${WU()}.</p>` : ''}
     <div class="track${ex.setCount > 4 ? ' many' : ''}" style="--n:${ex.setCount > 5 ? 5 : ex.setCount}">${track}</div>
     <div class="steps">${stepper('w', entry.w, bw ? WU() + ' added' : WU(), 'weight')}${stepper('r', entry.r, 'reps', 'reps')}</div>
@@ -329,7 +353,7 @@ function calendar(){
 function trend(points, better){
   if(points.length < 2) return '';
   const min = Math.min(...points), span = Math.max(...points) - min;
-  return `<svg viewBox="0 0 76 36" aria-hidden="true" style="width:4.75rem;height:2.25rem;color:var(--ember);stroke-width:3.5"><polyline points="${points.map((v, i) => {
+  return `<svg viewBox="0 0 76 36" aria-hidden="true" style="width:4.75rem;height:2.25rem;color:var(--ember-ink);stroke-width:3.5"><polyline points="${points.map((v, i) => {
     const up = span ? (v - min) / span : 0.5;
     return `${3 + i * 70 / (points.length - 1)},${3 + 30 * (better === 'low' ? up : 1 - up)}`;
   }).join(' ')}"/></svg>`;
@@ -541,6 +565,15 @@ const SHEETS = {
       <button type="button" class="main slim" data-a="closeSheet">Done</button><button type="button" class="quiet muted" data-a="removeEx">Remove from ${esc(planDay().name)}</button>`;
   },
 
+  daily: () => {
+    const day = state.plan.days[todayIndex()], b = currentBlock(), week = b ? blockWeek(b, Date.now()) : 0, mins = dayMinutes(day);
+    return `${state.settings.gymPin ? `<p class="pin" aria-label="Gym PIN ${state.settings.gymPin.split('').join(' ')}">${pinText()}</p>` : ''}
+    <div><h2>Today: ${esc(day.name)}</h2><p class="muted">${week >= 1 && week <= BLOCK_WEEKS ? `${blockTitle(b)}. ` : ''}${plural(day.exercises.length, 'exercise')}${mins ? `, about ${mins} min` : ''}</p></div>
+    <div class="scroll"><div class="rows">${day.exercises.map(dailyRow).join('')}</div></div>
+    ${day.exercises.length ? '<button type="button" class="main slim" data-a="start">Start</button>' : ''}
+    ${state.settings.gymPin ? '<button type="button" class="quiet" data-a="closeSheet">Close</button>' : '<div class="split"><button type="button" class="quiet" data-a="editPin">Add gym PIN</button><button type="button" class="quiet" data-a="closeSheet">Close</button></div>'}`;
+  },
+
   pin: () => `<h2>Gym PIN</h2><p class="pin" aria-label="${state.settings.gymPin.split('').join(' ')}">${pinText()}</p><button type="button" class="main slim" data-a="closeSheet">Done</button>`,
 
   editPin: () => `<div><h2>Gym PIN</h2><p class="muted">Saved on this phone, and in any backup you make.</p></div><input type="text" inputmode="numeric" id="gymPin" data-i="gymPin" value="${esc(state.settings.gymPin || '')}" maxlength="12" placeholder="Your PIN" aria-label="Gym PIN" autocomplete="off"><button type="button" class="main slim" data-a="closeSheet">Done</button>`,
@@ -554,6 +587,7 @@ const SHEETS = {
       <div class="field"><span>Alert when rest ends</span><button type="button" class="pill" data-a="alert" aria-pressed="${!!s.notifyRest}">${s.notifyRest ? 'On' : 'Off'}</button></div>
       <div class="field"><span>Weight step</span><span class="set"><button type="button" class="round" data-a="stepLen" data-d="-1" aria-label="Smaller step">&minus;</button><b>${defaultStep()} ${WU()}</b><button type="button" class="round" data-a="stepLen" data-d="1" aria-label="Bigger step">+</button></span></div>
       <div class="field"><span>Units<br><small class="muted small">Changes the label, not saved numbers</small></span><span class="set"><button type="button" class="pill" data-a="units" data-u="kg" aria-pressed="${WU() === 'kg'}">kg</button><button type="button" class="pill" data-a="units" data-u="lb" aria-pressed="${WU() === 'lb'}">lb</button></span></div>
+      <div class="field"><span>Colours</span><span class="set">${[['dark', 'Dark'], ['light', 'Light'], ['auto', 'Auto']].map(([v, t]) => `<button type="button" class="pill" data-a="look" data-v="${v}" aria-pressed="${s.look === v}"${v === 'auto' ? ' aria-label="Auto, match my iPhone"' : ''}>${t}</button>`).join('')}</span></div>
       <div class="field"><span>Gym PIN<br><small class="muted small">${s.gymPin ? 'Shown from Today' : 'Adds a button to Today'}</small></span><button type="button" class="pill" data-a="editPin">${s.gymPin ? 'Change' : 'Add'}</button></div>
       <div class="field"><span>Back up<br><small class="muted small">${state.lastBackupAt ? `Last backup ${dateText(state.lastBackupAt)}` : 'Not backed up yet'}</small></span><button type="button" class="pill" data-a="backup">Save a copy</button></div>
       <div class="field"><span>Load a backup or plan</span><button type="button" class="pill" data-a="restore">Choose file</button></div>
@@ -872,6 +906,7 @@ const ACTIONS = {
   },
   restLen: d => { state.settings.restSeconds = Math.max(15, Math.min(600, (state.settings.restSeconds || 60) + +d.d)); changedInSheet(); },
   stepLen: d => { const next = nextStep(defaultStep(), +d.d); if(next !== 'stack') state.settings.progressionIncrement = next; changedInSheet(); },
+  look: d => { state.settings.look = d.v; applyLook(); changedInSheet(); },
   units: d => { state.settings.units = d.u; changedInSheet(); },
   alert: async () => {
     const s = state.settings;
@@ -957,8 +992,8 @@ function offerRestore(next){
     text: `This copy has ${count(next)}${newest ? `, up to ${dateText(newest.date, { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}. It replaces what is on this phone now: ${count(state)}.`,
     yes: 'Replace', fn: () => {
       const before = state;
-      state = next; save(); ui.month = null; ui.dayPick = null; ui.planDay = 0; go('today');
-      showToast('Restored', { undo: () => { state = before; save(); go('today'); } });
+      state = next; save(); applyLook(); ui.month = null; ui.dayPick = null; ui.planDay = 0; go('today');
+      showToast('Restored', { undo: () => { state = before; save(); applyLook(); go('today'); } });
     }
   });
 }
@@ -1034,6 +1069,18 @@ function endDrag(e){
 document.addEventListener('pointerup', endDrag);
 document.addEventListener('pointercancel', endDrag);
 
+// ---------- Light and dark ----------
+
+const phoneLight = matchMedia('(prefers-color-scheme: light)');
+function applyLook(){
+  const look = state.settings.look, light = look === 'light' || (look === 'auto' && phoneLight.matches);
+  document.documentElement.dataset.look = light ? 'light' : 'dark';
+  document.querySelector('meta[name=theme-color]').content = light ? '#f4efeb' : '#0f0d0c';
+  // The clock and battery. Capacitor names the style after the background.
+  try{ window.Capacitor.Plugins.SystemBars.setStyle({ style: light ? 'LIGHT' : 'DARK' }).catch(() => {}); }catch(e){}
+}
+phoneLight.addEventListener('change', () => { if(state) applyLook(); });
+
 // ---------- Launch ----------
 
 document.addEventListener('visibilitychange', () => {
@@ -1041,6 +1088,7 @@ document.addEventListener('visibilitychange', () => {
   if(!state) return;
   if(document.visibilityState === 'hidden'){ if(state.active || entryTimer) save(); return; }
   if(ui.view === 'today') render(); else tickRest();
+  dailySummary();
 });
 window.addEventListener('pagehide', () => { if(state && (state.active || entryTimer)) save(); });
 
@@ -1055,7 +1103,9 @@ async function boot(){
     return;
   }
   if(state.active && !state.active.cursor) moveOn();
+  applyLook();
   render();
+  dailySummary();
   if(!restTimer) restTimer = setInterval(tickRest, 250);
 }
 boot();

@@ -57,7 +57,7 @@ Scripts are plain globals loaded in the order at the bottom of `index.html`. `ST
 - No accounts, sync, analytics, or outside requests.
 - Write exercise instructions from scratch. Do not copy published text.
 - The user is tired and at the gym. Avoid adding decisions or prompts to the training flow.
-- Design: SF Pro Rounded (`ui-rounded`), pill controls, flat surfaces, always dark, ember orange accent.
+- Design: SF Pro Rounded (`ui-rounded`), pill controls, flat surfaces, ember orange accent. Dark by default, with light as an option. Use `--ember-ink` for orange text and thin lines, `--ember` for fills.
 
 ## Working with Tom
 

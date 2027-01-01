@@ -29,6 +29,7 @@ function defaultState(){
     sessions: [],
     cardioSessions: [],
     blocks: [],           // 5-week blocks, oldest first: { id, start: 'YYYY-MM-DD', a Monday }
+    dailyShown: null,     // the last date the daily summary was shown
     joined: {},           // lifts that share one history: { otherName: shownName }
     bests: {},
     lastDay: 0,
@@ -53,6 +54,7 @@ function defaultState(){
     soreFlags: {},
     circuitMode: {},
     settings: {
+      look:'dark',        // dark, light, or auto. `theme` is from the old app and is ignored
       theme:'system', coachTone:'standard', weeklySessionTarget:3, weeklySessionFloor:2, travelMode:false,
       loadCeiling:0, priorityMuscles:[], rotationWeeks:7, lastRotation:null,
       budgetsOn:false, fibreRampStart:null, budgetSetAtWeight:null, targetWeight:null,
