@@ -15,11 +15,13 @@ jobs:
       # April 2027. Until then, fall back to the newest version installed.
       - name: Select Xcode
         run: |
-          NEWEST=$(for app in /Applications/Xcode*.app; do
+          # The runner's bash is 3.2, which cannot parse "case" inside $( ).
+          for app in /Applications/Xcode*.app; do
             v=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist" 2>/dev/null) || continue
-            case "$app" in *[Bb]eta*|*RC*) continue ;; esac
             echo "$v $app"
-          done | sort -V | tail -1)
+          done > "$RUNNER_TEMP/xcodes"
+          cat "$RUNNER_TEMP/xcodes"
+          NEWEST=$(grep -viE 'beta|candidate|_rc' "$RUNNER_TEMP/xcodes" | sort -V | tail -1)
           VERSION=${NEWEST%% *}
           APP=${NEWEST#* }
           [ -n "$VERSION" ] || { echo "::error::No Xcode found on this runner"; exit 1; }
