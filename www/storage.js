@@ -54,6 +54,7 @@ function defaultState(){
     soreFlags: {},
     circuitMode: {},
     settings: {
+      look:'dark',        // dark, light, or auto. `theme` is from the old app and is ignored
       theme:'system', coachTone:'standard', weeklySessionTarget:3, weeklySessionFloor:2, travelMode:false,
       loadCeiling:0, priorityMuscles:[], rotationWeeks:7, lastRotation:null,
       budgetsOn:false, fibreRampStart:null, budgetSetAtWeight:null, targetWeight:null,

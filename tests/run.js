@@ -552,6 +552,34 @@ tests['join two lifts, use the shared history, and separate them'] = async t => 
   assert.match(await t.text(), /Chest Press Machine/);
 };
 
+tests['colours: dark unless chosen, light is saved, auto follows the phone'] = async t => {
+  const look = () => t.page.evaluate(() => document.documentElement.dataset.look), data = legacy();
+  data.settings.theme = 'light';                                                 // the old app's setting
+  await t.open({ local: JSON.stringify(data) });
+  await t.page.emulateMedia({ colorScheme: 'light' });
+  assert.strictEqual(await look(), 'dark');
+  await t.tap('go', '[data-v=plan]'); await t.tap('settings'); await t.tap('look', '[data-v=light]');
+  assert.strictEqual(await look(), 'light');
+  assert.deepStrictEqual((await t.calls('setStyle')).map(c => c.style), ['DARK', 'LIGHT']);
+  await t.reload(); assert.strictEqual(await look(), 'light');
+  await t.tap('go', '[data-v=plan]'); await t.tap('settings'); await t.tap('look', '[data-v=auto]');
+  assert.strictEqual(await look(), 'light');
+  await t.page.emulateMedia({ colorScheme: 'dark' }); await t.page.waitForTimeout(50);
+  assert.strictEqual(await look(), 'dark');
+};
+
+tests['colours: readable in both looks'] = async t => {
+  await t.open({ local: JSON.stringify(legacy()) });
+  for(const look of ['dark', 'light']){
+    const c = await t.page.evaluate(l => { document.documentElement.dataset.look = l; const s = getComputedStyle(document.documentElement), ember = s.getPropertyValue('--ember').trim(); return Object.fromEntries(['bg', 'up', 'line', 'text', 'muted', 'ember', 'on-ember', 'ember-dim', 'ember-mid', 'ember-ink'].map(n => [n, s.getPropertyValue('--' + n).trim() || ember])); }, look);
+    const lum = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+    for(const [a, b, min] of [['text', 'bg', 7], ['text', 'up', 7], ['text', 'line', 7], ['muted', 'bg', 4.5], ['muted', 'up', 4.5], ['muted', 'line', 4.5], ['ember-ink', 'bg', 4.5], ['ember-ink', 'up', 4.5], ['on-ember', 'ember', 4.5], ['text', 'ember-dim', 4.5], ['text', 'ember-mid', 4.5]]){
+      const [x, y] = [lum(c[a]), lum(c[b])].sort((m, n) => n - m), ratio = (x + 0.05) / (y + 0.05);
+      assert.ok(ratio >= min, `${look}: ${a} on ${b} is ${ratio.toFixed(2)}, needs ${min}`);
+    }
+  }
+};
+
 const wake = t => t.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
 tests['daily summary: PIN and plan, once a day, also when left open overnight'] = async t => {
@@ -660,7 +688,7 @@ class T {
       const rec = (name, ret) => async a => { window.__calls.push([name, a]); return ret; };
       window.Capacitor = { isNativePlatform: () => true, Plugins: {
         Preferences: { get: async ({ key }) => ({ value: await window.__prefs('get', key) }), set: ({ key, value }) => window.__prefs('set', key, value) },
-        Haptics: { impact: async () => {} },
+        SystemBars: { setStyle: rec('setStyle') }, Haptics: { impact: async () => {} },
         LocalNotifications: { schedule: rec('schedule'), cancel: rec('cancel'), checkPermissions: async () => ({ display: 'granted' }), requestPermissions: async () => ({ display: 'granted' }) },
         Filesystem: { writeFile: rec('writeFile', { uri: 'file:///b.json' }) }, Share: { share: rec('share', {}) }
       } };

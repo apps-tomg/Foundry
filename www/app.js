@@ -351,7 +351,7 @@ function calendar(){
 function trend(points, better){
   if(points.length < 2) return '';
   const min = Math.min(...points), span = Math.max(...points) - min;
-  return `<svg viewBox="0 0 76 36" aria-hidden="true" style="width:4.75rem;height:2.25rem;color:var(--ember);stroke-width:3.5"><polyline points="${points.map((v, i) => {
+  return `<svg viewBox="0 0 76 36" aria-hidden="true" style="width:4.75rem;height:2.25rem;color:var(--ember-ink);stroke-width:3.5"><polyline points="${points.map((v, i) => {
     const up = span ? (v - min) / span : 0.5;
     return `${3 + i * 70 / (points.length - 1)},${3 + 30 * (better === 'low' ? up : 1 - up)}`;
   }).join(' ')}"/></svg>`;
@@ -585,6 +585,7 @@ const SHEETS = {
       <div class="field"><span>Alert when rest ends</span><button type="button" class="pill" data-a="alert" aria-pressed="${!!s.notifyRest}">${s.notifyRest ? 'On' : 'Off'}</button></div>
       <div class="field"><span>Weight step</span><span class="set"><button type="button" class="round" data-a="stepLen" data-d="-1" aria-label="Smaller step">&minus;</button><b>${defaultStep()} ${WU()}</b><button type="button" class="round" data-a="stepLen" data-d="1" aria-label="Bigger step">+</button></span></div>
       <div class="field"><span>Units<br><small class="muted small">Changes the label, not saved numbers</small></span><span class="set"><button type="button" class="pill" data-a="units" data-u="kg" aria-pressed="${WU() === 'kg'}">kg</button><button type="button" class="pill" data-a="units" data-u="lb" aria-pressed="${WU() === 'lb'}">lb</button></span></div>
+      <div class="field"><span>Colours</span><span class="set">${[['dark', 'Dark'], ['light', 'Light'], ['auto', 'Auto']].map(([v, t]) => `<button type="button" class="pill" data-a="look" data-v="${v}" aria-pressed="${s.look === v}"${v === 'auto' ? ' aria-label="Auto, match my iPhone"' : ''}>${t}</button>`).join('')}</span></div>
       <div class="field"><span>Gym PIN<br><small class="muted small">${s.gymPin ? 'Shown from Today' : 'Adds a button to Today'}</small></span><button type="button" class="pill" data-a="editPin">${s.gymPin ? 'Change' : 'Add'}</button></div>
       <div class="field"><span>Back up<br><small class="muted small">${state.lastBackupAt ? `Last backup ${dateText(state.lastBackupAt)}` : 'Not backed up yet'}</small></span><button type="button" class="pill" data-a="backup">Save a copy</button></div>
       <div class="field"><span>Load a backup or plan</span><button type="button" class="pill" data-a="restore">Choose file</button></div>
@@ -903,6 +904,7 @@ const ACTIONS = {
   },
   restLen: d => { state.settings.restSeconds = Math.max(15, Math.min(600, (state.settings.restSeconds || 60) + +d.d)); changedInSheet(); },
   stepLen: d => { const next = nextStep(defaultStep(), +d.d); if(next !== 'stack') state.settings.progressionIncrement = next; changedInSheet(); },
+  look: d => { state.settings.look = d.v; applyLook(); changedInSheet(); },
   units: d => { state.settings.units = d.u; changedInSheet(); },
   alert: async () => {
     const s = state.settings;
@@ -988,8 +990,8 @@ function offerRestore(next){
     text: `This copy has ${count(next)}${newest ? `, up to ${dateText(newest.date, { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}. It replaces what is on this phone now: ${count(state)}.`,
     yes: 'Replace', fn: () => {
       const before = state;
-      state = next; save(); ui.month = null; ui.dayPick = null; ui.planDay = 0; go('today');
-      showToast('Restored', { undo: () => { state = before; save(); go('today'); } });
+      state = next; save(); applyLook(); ui.month = null; ui.dayPick = null; ui.planDay = 0; go('today');
+      showToast('Restored', { undo: () => { state = before; save(); applyLook(); go('today'); } });
     }
   });
 }
@@ -1065,6 +1067,18 @@ function endDrag(e){
 document.addEventListener('pointerup', endDrag);
 document.addEventListener('pointercancel', endDrag);
 
+// ---------- Light and dark ----------
+
+const phoneLight = matchMedia('(prefers-color-scheme: light)');
+function applyLook(){
+  const look = state.settings.look, light = look === 'light' || (look === 'auto' && phoneLight.matches);
+  document.documentElement.dataset.look = light ? 'light' : 'dark';
+  document.querySelector('meta[name=theme-color]').content = light ? '#f4efeb' : '#0f0d0c';
+  // The clock and battery. Capacitor names the style after the background.
+  try{ window.Capacitor.Plugins.SystemBars.setStyle({ style: light ? 'LIGHT' : 'DARK' }).catch(() => {}); }catch(e){}
+}
+phoneLight.addEventListener('change', () => { if(state) applyLook(); });
+
 // ---------- Launch ----------
 
 document.addEventListener('visibilitychange', () => {
@@ -1087,6 +1101,7 @@ async function boot(){
     return;
   }
   if(state.active && !state.active.cursor) moveOn();
+  applyLook();
   render();
   dailySummary();
   if(!restTimer) restTimer = setInterval(tickRest, 250);
