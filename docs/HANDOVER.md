@@ -8,6 +8,15 @@ Foundry is now a personal tracker, with a new interface on top of the existing d
 
 Both old "Fix first" items are resolved by the rebuild. Every logged set is saved at once in `state.active`, and a workout only includes exercises in the plan.
 
+## Next, agreed with Tom on 1 January 2027
+
+Start after Tom has used the app for a real session, in a new chat. Ship as one build, and add nothing else until then. Ask before merging.
+
+1. Edit and delete saved workouts and cardio entries from History, with Undo.
+2. Support the iPhone's text size. `style.css` ignores it today. Check every screen at 320 points wide with large text.
+3. Make cardio days on the calendar easier to see (2.1 to 1 against the background now), and tell them apart from lifting days by more than colour.
+4. Keep the IPA artifact for 3 days instead of 90. The repo is public, so others can download it.
+
 ## Added since the design
 
 - Rep ranges, such as 8 to 12. The app suggests more weight once every set reaches the top of the range.
