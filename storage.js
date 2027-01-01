@@ -28,6 +28,8 @@ function defaultState(){
     cardioDraft: null,
     sessions: [],
     cardioSessions: [],
+    blocks: [],           // 5-week blocks, oldest first: { id, start: 'YYYY-MM-DD', a Monday }
+    joined: {},           // lifts that share one history: { otherName: shownName }
     bests: {},
     lastDay: 0,
     bodyweights: [],
@@ -269,11 +271,23 @@ function sessionVolume(lifts){
   return Math.round(Object.values(lifts).reduce((a, l) => a + l.sets.reduce((b, x) => b + x.w * x.r, 0), 0));
 }
 
-// Every time this lift was logged, newest first.
+// The name a lift is shown under. Saved workouts always keep the original name,
+// so joining can be undone at any time.
+function liftName(name){ return state.joined[name] || name; }
+function joinedTo(name){ return Object.keys(state.joined).filter(n => state.joined[n] === name); }
+function joinLifts(name, other){
+  const keep = liftName(name), drop = liftName(other);
+  if(keep === drop) return;
+  joinedTo(drop).concat(drop).forEach(n => { state.joined[n] = keep; });
+}
+
+// Every time this lift was logged, under any joined name, newest first.
 function liftHistory(name){
-  return state.sessions
-    .filter(s => s.lifts[name] && s.lifts[name].sets.length)
-    .map(s => ({ date: s.date, sets: s.lifts[name].sets, note: s.lifts[name].note || '' }));
+  const shown = liftName(name);
+  return state.sessions.map(s => {
+    const found = Object.keys(s.lifts).filter(n => liftName(n) === shown).map(n => s.lifts[n]);
+    return { date: s.date, sets: found.flatMap(l => l.sets), note: found.map(l => l.note).filter(Boolean).join('. ') };
+  }).filter(x => x.sets.length);
 }
 
 function topSet(sets){
@@ -283,6 +297,16 @@ function topSet(sets){
 function planExercise(name){
   for(const day of state.plan.days){
     const ex = day.exercises.find(e => e.name === name);
+    if(ex) return ex;
+  }
+  return null;
+}
+
+// As planExercise, but also finds a lift planned under a joined name.
+function plannedLift(name){
+  if(planExercise(name)) return planExercise(name);
+  for(const day of state.plan.days){
+    const ex = day.exercises.find(e => liftName(e.name) === liftName(name));
     if(ex) return ex;
   }
   return null;
@@ -302,6 +326,64 @@ function nextDayIndex(){
     if(i !== -1) return (i + 1) % days.length;
   }
   return 0;
+}
+
+// ---------- Blocks ----------
+
+const BLOCK_WEEKS = 5;
+
+// Blocks start on a Monday, kept as a plain local date so a time zone or clock
+// change never moves a workout into another week.
+function mondayOf(date, addWeeks){
+  const d = new Date(date);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7 + 7 * (addWeeks || 0));
+}
+function dateKey(d){ return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function blockStart(block){ const [y, m, d] = block.start.split('-').map(Number); return new Date(y, m - 1, d); }
+// 1 to 5 inside the block, 0 or less before it, and 6 or more once it has finished.
+function blockWeek(block, date){ return Math.round((mondayOf(date) - blockStart(block)) / (7 * DAY_MS)) + 1; }
+function currentBlock(){ return state.blocks[state.blocks.length - 1] || null; }
+
+// [{ name, rows: [{ name, weeks: [best set or null, ...], notes: [{ week, text }] }] }]
+// in plan order. An unfinished block also lists planned exercises not logged yet.
+function blockTable(block){
+  const days = [];
+  const dayRow = name => days.find(d => d.name === name) || days[days.push({ name, rows: [] }) - 1];
+  const liftRow = (day, name) => day.rows.find(r => r.name === name) || day.rows[day.rows.push({ name, weeks: Array(BLOCK_WEEKS).fill(null), notes: [] }) - 1];
+  if(blockWeek(block, Date.now()) <= BLOCK_WEEKS) state.plan.days.forEach(d => d.exercises.forEach(e => liftRow(dayRow(d.name), liftName(e.name))));
+  state.sessions.slice().reverse().forEach(s => {
+    const week = blockWeek(block, s.date);
+    if(week < 1 || week > BLOCK_WEEKS) return;
+    const planned = state.plan.days.find(d => d.id === s.dayId);
+    Object.entries(s.lifts).forEach(([name, l]) => {
+      if(!l.sets.length) return;
+      const row = liftRow(dayRow(planned ? planned.name : s.day), liftName(name)), best = row.weeks[week - 1];
+      row.weeks[week - 1] = topSet(best ? [best, ...l.sets] : l.sets);
+      if(l.note) row.notes.push({ week, text: l.note });
+    });
+  });
+  return days;
+}
+
+// First week logged against the last. Weight counts first, then reps.
+function blockChange(weeks){
+  const done = weeks.filter(Boolean);
+  if(done.length < 2) return null;
+  const a = done[0], b = done[done.length - 1], w = Math.round((b.w - a.w) * 100) / 100, diff = w || b.r - a.r;
+  const size = Math.abs(diff), unit = w ? WU() : size === 1 ? 'rep' : 'reps';
+  return { dir: Math.sign(diff), text: diff ? `${diff > 0 ? '+' : '\u2212'}${size} ${unit}` : 'Level' };
+}
+
+// One entry for each lift across every day of the block.
+function blockSummary(block){
+  const lifts = [];
+  blockTable(block).forEach(d => d.rows.forEach(r => {
+    const same = lifts.find(l => l.name === r.name);
+    if(!same){ lifts.push({ name: r.name, weeks: r.weeks.slice(), notes: r.notes.slice() }); return; }
+    same.weeks = same.weeks.map((x, i) => x && r.weeks[i] ? topSet([x, r.weeks[i]]) : x || r.weeks[i]);
+    same.notes = same.notes.concat(r.notes).sort((x, y) => x.week - y.week);
+  }));
+  return lifts.map(l => Object.assign(l, { change: blockChange(l.weeks) }));
 }
 
 // ---------- Cardio pace ----------
