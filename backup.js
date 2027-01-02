@@ -30,7 +30,68 @@ function parseBackup(text){
   if(!data || !Array.isArray(data.sessions) || !data.settings) throw new Error('not a Foundry backup');
   const next = normaliseState(data);
   migrate(next);
+  next.backupId = null;   // its next iCloud copies must not replace the ones it came from
   return next;
+}
+
+// ---------- Automatic iCloud backup ----------
+// One file a day in Foundry's iCloud Drive folder. The phone stays the only live
+// copy: nothing is ever read back unless Tom asks for it. File names carry an ID
+// made on this phone, so a reinstalled app never overwrites or deletes the copies
+// made before it. Only in builds made with the iCloud capability (CLOUD_BUILD).
+
+const CLOUD_KEEP = 10;                                        // newest copies, plus the first of each month
+const cloud = { copies: [], problem: null, saved: null };   // problem: null, 'off', or 'failed'
+let cloudRun = null, cloudAgain = false;
+
+function cloudPlugin(){
+  if(typeof CLOUD_BUILD === 'undefined' || !CLOUD_BUILD) return null;
+  return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CloudBackup) || null;
+}
+function hasHistory(s){ return !!(s.sessions.length || s.cardioSessions.length); }
+function ownCopies(){ return cloud.copies.filter(c => state.backupId && c.name.endsWith(` ${state.backupId}.json`)); }
+
+async function loadCopies(){
+  const { files } = await cloudPlugin().list();
+  cloud.copies = files.filter(f => /^Foundry \d{4}-\d\d-\d\d \S+\.json$/.test(f.name)).sort((a, b) => b.modified - a.modified);
+}
+
+// Safe to call at any time. A call during a write runs once more afterwards.
+function autoBackup(){
+  if(cloudRun){ cloudAgain = true; return cloudRun; }
+  const P = cloudPlugin();
+  if(!P || !hasHistory(state) || cloud.saved === JSON.stringify(state)) return Promise.resolve();
+  cloudRun = (async () => {
+    try{
+      if(!state.backupId){ state.backupId = newId('b'); saveState(); }
+      const data = JSON.stringify(state);
+      await P.write({ name: `Foundry ${dateKey(new Date())} ${state.backupId}.json`, data });
+      cloud.saved = data;
+      cloud.problem = null;
+    }catch(e){ cloud.problem = e && e.code === 'UNAVAILABLE' ? 'off' : 'failed'; }
+    try{ await loadCopies(); if(!cloud.problem) await pruneCopies(P); }catch(e){}
+  })().then(() => {
+    cloudRun = null;
+    if(typeof cloudChanged === 'function') cloudChanged();
+    if(cloudAgain){ cloudAgain = false; return autoBackup(); }
+  });
+  return cloudRun;
+}
+
+async function pruneCopies(P){
+  const own = ownCopies().sort((a, b) => a.name < b.name ? 1 : -1), day = c => c.name.slice(8, 18);
+  const old = own.slice(CLOUD_KEEP).filter(c => own.some(o => day(o) < day(c) && day(o).slice(0, 7) === day(c).slice(0, 7)));
+  for(const c of old){
+    await P.remove({ name: c.name });
+    cloud.copies = cloud.copies.filter(x => x !== c);
+  }
+}
+
+function readCopy(name){
+  return Promise.race([
+    cloudPlugin().read({ name }).then(r => parseBackup(r.data)),
+    new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 30000))
+  ]);
 }
 
 // A plan file changes the plan and nothing else:

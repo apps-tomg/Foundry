@@ -104,6 +104,23 @@ jobs:
           mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
           echo -n "$IOS_PROVISION_PROFILE_BASE64" | base64 --decode -o ~/Library/MobileDevice/Provisioning\ Profiles/foundry.mobileprovision
 
+      # Needs iCloud turned on for the app ID, and a profile made after that.
+      - name: Set up iCloud backup
+        run: |
+          security cms -D -i ~/Library/MobileDevice/Provisioning\ Profiles/foundry.mobileprovision > "$RUNNER_TEMP/profile.plist"
+          ICLOUD=$(python3 native/setup-icloud.py "$RUNNER_TEMP/profile.plist" ios/App)
+          echo "iCloud backup: $ICLOUD"
+          if [ "$ICLOUD" = on ]; then
+            ruby -e "
+              require 'xcodeproj'
+              project = Xcodeproj::Project.open('ios/App/App.xcodeproj')
+              project.targets.first.build_configurations.each { |c| c.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'App/App.entitlements' }
+              project.save
+            "
+          else
+            echo "::warning::The provisioning profile has no iCloud container, so this build has no automatic backup."
+          fi
+
       - name: Build and archive iOS app
         run: |
           cd ios/App
