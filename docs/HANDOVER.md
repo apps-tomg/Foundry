@@ -58,10 +58,17 @@ The tests run in a headless browser with mocked native plugins. These need a rea
 Tom starts training on 4 January. The finish screen was built before then. The rest follow in this order after a few sessions, fixing his gym notes along the way:
 
 1. **Finish screen:** built, see above.
-2. **Automatic iCloud backup.** Backup, not sync. The phone stays the only live copy.
+2. **Automatic iCloud backup:** written, waiting on the Apple set-up below. Backup, not sync. The phone stays the only live copy.
 3. **Rest timer on the Lock Screen and Dynamic Island** (Live Activity).
 4. **Apple Watch logging.** He wears one at the gym. Still to confirm: whether he would rather log on it than on the phone. One device owns a workout at a time, and the watch must save every set itself before sending it to the phone.
 
 Items 2 to 4 need native Swift parts, added by the workflow because `ios/` is generated. Items 3 and 4 need their own app IDs and provisioning profiles, and item 2 needs the iCloud capability.
+
+### iCloud backup
+
+- **App side:** `autoBackup()` in `backup.js` writes one file a day to Foundry's folder in iCloud Drive, after each workout or cardio entry, when the app goes to the background, and when it opens. Keeps the newest 10, and the first of each month. File names carry `state.backupId`, so a reinstalled app never touches older copies.
+- **Native side:** `native/icloud-backup/` is a local Capacitor plugin, listed in `package.json`. It cannot be compiled outside GitHub's Mac.
+- **Build side:** `native/setup-icloud.py` adds the entitlements only if the provisioning profile includes `iCloud.com.tomgarrett.foundry`. Otherwise the build still works, and the app hides the feature (`CLOUD_BUILD`).
+- **Apple set-up, by Tom:** create that iCloud container, turn on iCloud for the app ID and tick the container, regenerate "Foundry App Store Profile" under the same name, and replace the `IOS_PROVISION_PROFILE_BASE64` secret.
 
 Decided against: a full Swift rewrite, iCloud sync, muscle volume, estimated one-rep max, plateau alerts, extra set types, streaks, photos, measurements, and a custom dashboard. Apple Health waits, apart from anything the watch app needs.

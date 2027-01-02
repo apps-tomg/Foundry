@@ -628,6 +628,77 @@ tests['finish screen: shown after a real workout, and on a first one'] = async t
   assert.match(await t.text(), /What you did/); assert.doesNotMatch(await t.text(), /New best/i);
 };
 
+const hide = t => t.page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState; });
+const copies = t => Object.keys(t.cloud.files).sort();
+const settled = t => t.page.evaluate(async () => { while(cloudRun) await cloudRun; await new Promise(r => setTimeout(r, 30)); });
+
+tests['icloud: backs up by itself, one file a day, with the workout in progress'] = async t => {
+  await t.open({ now: '2027-01-20T12:00:00', cloud: {}, local: JSON.stringify(legacy()) });
+  await settled(t); assert.strictEqual(copies(t).length, 1); assert.match(copies(t)[0], /^Foundry 2027-01-20 b-\w+\.json$/);
+  const file = () => JSON.parse(t.cloud.files[copies(t).pop()].data);
+  await t.tap('start'); await t.log(2); await hide(t); await settled(t);
+  assert.strictEqual(file().active.exercises[0].sets.length, 2);
+  await t.tap('leave'); await t.tap('finish'); await settled(t);
+  assert.strictEqual(copies(t).length, 1); assert.strictEqual(file().active, null);
+  assert.deepStrictEqual(file().sessions, (await t.state()).sessions);
+  const writes = () => t.cloud.log.filter(x => x === 'write').length, n = writes();
+  await hide(t); await settled(t); assert.strictEqual(writes(), n);              // nothing changed
+  await t.reload({ now: '2027-01-21T12:00:00' }); await settled(t);
+  assert.strictEqual(copies(t).length, 2);
+  await t.tap('go', '[data-v=plan]'); await t.tap('settings'); await t.page.waitForTimeout(100);
+  assert.match(await t.sheet(), /iCloud backup\s+Saved 21 Jan/);
+};
+
+tests['icloud: a change during a slow write is still backed up'] = async t => {
+  await t.open({ cloud: { slow: 150 }, local: JSON.stringify(legacy()) });
+  await settled(t);
+  await t.page.evaluate(() => { state.settings.restSeconds = 75; save(); autoBackup(); state.settings.restSeconds = 90; save(); autoBackup(); });
+  await settled(t);
+  assert.strictEqual(JSON.parse(t.cloud.files[copies(t)[0]].data).settings.restSeconds, 90);
+};
+
+tests['icloud: reinstalled and empty, never overwrites, offers the copy back'] = async t => {
+  await t.open({ now: '2027-01-20T12:00:00', cloud: {}, local: JSON.stringify(legacy()) });
+  await settled(t); const [old] = copies(t), data = t.cloud.files[old].data, files = t.cloud.files;
+  await t.open({ now: '2027-01-20T13:00:00', cloud: { files } });                 // same day, no data
+  await t.page.waitForSelector('[data-a=cloud]');
+  assert.deepStrictEqual(copies(t), [old]);
+  assert.match(await t.text(), /Backup found in iCloud/);
+  await t.tap('start'); await t.log(1); await t.tap('leave'); await t.tap('finish'); await settled(t);
+  assert.strictEqual(copies(t).length, 2); assert.strictEqual(t.cloud.files[old].data, data);
+  await t.tap('go', '[data-v=history]'); await t.tap('go', '[data-v=plan]'); await t.tap('settings'); await t.tap('cloud'); await t.tap('cloudPick', `[data-n="${old}"]`);
+  await t.page.waitForSelector('[data-a=confirmYes]'); assert.match(await t.sheet(), /2 workouts and 1 cardio/);
+  await t.tap('confirmYes');
+  assert.deepStrictEqual((await t.state()).sessions, JSON.parse(data).sessions);
+  await hide(t); await settled(t); assert.strictEqual(t.cloud.files[old].data, data);   // the source stays as it was
+  await t.tap('undo'); assert.strictEqual((await t.state()).sessions.length, 1);
+};
+
+tests['icloud: keeps 10 and the first of each month, and only tidies its own'] = async t => {
+  const files = {}, add = (d, id) => { files[`Foundry ${d} ${id}.json`] = { data: '{}', modified: Date.parse(d) }; };
+  for(let d = 3; d <= 28; d++) add(`2026-12-${String(d).padStart(2, '0')}`, 'b-mine');
+  add('2026-11-05', 'b-mine'); add('2026-11-09', 'b-mine'); add('2026-11-01', 'b-other'); add('2026-11-02', 'b-other');
+  files['notes.json'] = { data: 'x', modified: 1 };
+  await t.open({ now: '2027-01-02T12:00:00', cloud: { files }, local: JSON.stringify(legacy({ backupId: 'b-mine' })) });
+  await settled(t);
+  const mine = copies(t).filter(n => n.includes('b-mine')).map(n => n.slice(8, 18));
+  assert.deepStrictEqual(mine, ['2026-11-05', '2026-12-03', ...Array.from({ length: 9 }, (_, i) => `2026-12-${20 + i}`), '2027-01-02']);
+  assert.strictEqual(copies(t).filter(n => n.includes('b-other') || n === 'notes.json').length, 3);
+};
+
+tests['icloud: says when it is off or failing, and never blocks training'] = async t => {
+  await t.open({ cloud: { off: true }, local: JSON.stringify(legacy()) });
+  await settled(t); assert.match(await t.text(), /iCloud backup is off/);
+  await t.tap('start'); await t.log(1); await t.tap('leave'); await t.tap('finish');
+  assert.strictEqual((await t.state()).sessions.length, 3);
+  t.cloud.off = false; await t.reload(); await settled(t);
+  assert.doesNotMatch(await t.text(), /iCloud/); assert.strictEqual(copies(t).length, 1);
+  await t.open({ cloud: { fail: true }, local: JSON.stringify(legacy()) });
+  await settled(t); assert.match(await t.text(), /iCloud backup is not working/);
+  await t.open({ local: JSON.stringify(legacy()) });                             // a build without iCloud
+  await t.tap('go', '[data-v=plan]'); await t.tap('settings'); assert.doesNotMatch(await t.sheet(), /iCloud/);
+};
+
 const wake = t => t.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
 tests['daily summary: PIN and plan, once a day, also when left open overnight'] = async t => {
@@ -672,7 +743,7 @@ tests['daily summary: never covers a workout, or shows after training'] = async 
 for(const [width, height, text] of [[320, 568, 17], [375, 667, 17], [393, 852, 17], [440, 956, 17], [393, 852, 14], [320, 568, 53], [375, 667, 53], [393, 852, 53], [440, 956, 53]]){
   tests[`layout at ${width}x${height}, text size ${text}`] = async t => {
     const problems = [];
-    await t.open({ local: JSON.stringify(legacy({ machineSetups: { 'Leg Press': 'Seat 4', 'Seated Cable Row': 'Long handle, seat 6' } })), size: { width, height }, text });
+    await t.open({ local: JSON.stringify(legacy({ machineSetups: { 'Leg Press': 'Seat 4', 'Seated Cable Row': 'Long handle, seat 6' } })), size: { width, height }, text, cloud: {} });
     const check = async where => {
       const bad = await t.page.evaluate(() => {
         const out = [], w = innerWidth;
@@ -697,7 +768,7 @@ for(const [width, height, text] of [[320, 568, 17], [375, 667, 17], [393, 852, 1
     await t.tap('change'); await check('change'); await t.tap('swap'); await check('picker'); await t.tap('closeSheet'); await t.tap('closeSheet');
     await t.tap('pad', '[data-w=w]'); await check('pad'); await t.tap('closeSheet'); await t.tap('leave'); await check('unfinished');
     for(const v of ['history', 'plan']){ await t.tap('go', `[data-v=${v}]`); await check(v); }
-    await t.tap('editEx'); await check('editEx'); await t.tap('closeSheet'); await t.tap('settings'); await check('settings'); await t.tap('closeSheet');
+    await t.tap('editEx'); await check('editEx'); await t.tap('closeSheet'); await t.tap('settings'); await check('settings'); await t.tap('cloud'); await check('cloud'); await t.tap('closeSheet'); await t.tap('closeSheet');
     await t.tap('go', '[data-v=history]'); await t.tap('lift'); await check('lift');
     await t.tap('day'); await check('day'); await t.tap('editSaved'); await check('savedWorkout'); await t.tap('savedSet'); await check('savedSet');
     await t.tap('closeSheet'); await t.tap('closeSheet'); await t.tap('closeSheet'); await t.tap('go', '[data-v=history]');
@@ -728,6 +799,18 @@ class T {
     this.ctx = await this.browser.newContext({ viewport: o.size || { width: 393, height: 852 }, hasTouch: true, serviceWorkers: 'block', reducedMotion: 'reduce', timezoneId: o.zone });
     await this.ctx.route(u => u.origin !== this.base, r => { this.errors.push('outside request: ' + r.request().url()); return r.abort(); });
     if(o.text) await this.ctx.route('**/app.js', r => r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8').replace('function systemTextSize(){', `function systemTextSize(){ return ${o.text};`) }));
+    this.cloud = o.cloud ? Object.assign({ files: {} }, o.cloud) : null;
+    if(o.cloud) await this.ctx.route('**/build-info.js', r => r.fulfill({ contentType: 'text/javascript', body: 'const BUILD_DATE = null; const CLOUD_BUILD = true;' }));
+    await this.ctx.exposeFunction('__cloud', async (op, a, now) => {
+      const c = this.cloud; c.log = (c.log || []).concat(op);
+      if(c.off) return { code: 'UNAVAILABLE' };
+      if(c.fail) return { code: 'FAILED' };
+      if(op === 'write'){ if(c.slow) await new Promise(r => setTimeout(r, c.slow)); c.files[a.name] = { data: a.data, modified: now }; }
+      if(op === 'remove') delete c.files[a.name];
+      if(op === 'read') return { ok: { data: c.files[a.name].data } };
+      if(op === 'list') return { ok: { files: Object.entries(c.files).map(([name, f]) => ({ name, modified: f.modified, uploaded: true })) } };
+      return { ok: {} };
+    });
     if(o.built) await this.ctx.route('**/build-info.js', r => r.fulfill({ contentType: 'text/javascript', body: `const BUILD_DATE = '${o.built}';` }));
     await this.ctx.exposeFunction('__prefs', (op, key, value) => {
       if((op === 'get' && this.o.failGet) || (op === 'set' && this.o.failSet)) throw new Error('native store failed');
@@ -739,6 +822,7 @@ class T {
       const rec = (name, ret) => async a => { window.__calls.push([name, a]); return ret; };
       window.Capacitor = { isNativePlatform: () => true, Plugins: {
         Preferences: { get: async ({ key }) => ({ value: await window.__prefs('get', key) }), set: ({ key, value }) => window.__prefs('set', key, value) },
+        CloudBackup: Object.fromEntries(['write', 'list', 'read', 'remove'].map(op => [op, async a => { const r = await window.__cloud(op, a, Date.now()); if(r.ok) return r.ok; throw Object.assign(new Error('icloud'), r); }])),
         SystemBars: { setStyle: rec('setStyle') }, Haptics: { impact: async () => {} },
         LocalNotifications: { schedule: rec('schedule'), cancel: rec('cancel'), checkPermissions: async () => ({ display: 'granted' }), requestPermissions: async () => ({ display: 'granted' }) },
         Filesystem: { writeFile: rec('writeFile', { uri: 'file:///b.json' }) }, Share: { share: rec('share', {}) }

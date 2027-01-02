@@ -224,6 +224,29 @@ function dailyRow(ex){
   return `<div class="row"><span><b>${esc(ex.name)}</b><small>${up ? `Up from ${top.w} ${WU()}` : `${plural(ex.sets, 'set')}${ex.amrap ? ', ' : ' of '}${ex.amrap ? targetText(ex) : repsText(ex)}`}</small></span><strong${up ? ' class="up"' : ''}>${weight}</strong></div>`;
 }
 
+// ---------- iCloud backup ----------
+
+function copyTime(c){ return new Date(c.modified).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+function cloudStatus(){
+  if(cloud.problem === 'off') return 'Off. Turn on iCloud Drive for Foundry in iPhone Settings';
+  const own = ownCopies()[0];
+  if(cloud.problem) return `Last try failed${own ? `. Saved ${copyTime(own)}` : ''}`;
+  if(!own) return hasHistory(state) ? 'Checking' : 'Starts after your first workout';
+  return `Saved ${copyTime(own)}${own.uploaded ? '' : ', waiting to upload'}`;
+}
+// Quiet while it works. Speaks up when it is off, or has failed for a week, or
+// when an empty app could be filled from a copy.
+function cloudNote(){
+  if(!cloudPlugin()) return '';
+  if(!hasHistory(state)) return cloud.copies.length ? `<button type="button" class="row block" data-a="cloud"><span><b>Backup found in iCloud</b><small>Saved ${copyTime(cloud.copies[0])}. Tap to restore</small></span>${icon('next', 20)}</button>` : '';
+  const own = ownCopies()[0], stale = cloud.problem === 'failed' && (!own || Date.now() - own.modified > 7 * DAY_MS);
+  return cloud.problem === 'off' || stale ? `<p class="note">${cloud.problem === 'off' ? 'iCloud backup is off. Turn on iCloud Drive for Foundry in iPhone Settings.' : 'iCloud backup is not working. Save a copy in Plan, Settings.'}</p>` : '';
+}
+function cloudChanged(){
+  if(ui.sheet && ['settings', 'cloud'].includes(ui.sheet.type)) renderSheet();
+  else if(ui.view === 'today' && !ui.sheet) render();
+}
+
 function viewToday(){
   if(state.active) return viewUnfinished();
   const days = state.plan.days, i = todayIndex(), day = days[i], other = days[(i + 1) % days.length];
@@ -233,6 +256,7 @@ function viewToday(){
       ${days.length > 1 ? `<button type="button" class="pill" data-a="otherDay">${esc(other.name)} instead</button>` : ''}</header>
     ${weekStrip()}
     ${blockRow(false)}
+    ${cloudNote()}
     ${left !== null && left <= 14 ? `<p class="note">${left > 0 ? `This TestFlight build expires in ${plural(left, 'day')}.` : 'This TestFlight build has expired.'} Run a new build to keep using Foundry.</p>` : ''}
     <section>
       <div class="bar small muted"><span>${plural(day.exercises.length, 'exercise')}${mins ? `, about ${mins} min` : ''}</span><span>Last time</span></div>
@@ -582,6 +606,10 @@ const SHEETS = {
 
   editDay: () => `<h2>Edit day</h2><input type="text" id="dayName" data-i="dayName" value="${esc(planDay().name)}" maxlength="24" aria-label="Day name" autocomplete="off"><button type="button" class="main slim" data-a="closeSheet">Done</button>${state.plan.days.length > 1 ? '<button type="button" class="quiet muted" data-a="deleteDay">Delete this day</button>' : ''}`,
 
+  cloud: () => `<div><h2>Restore from iCloud</h2><p class="muted">Foundry asks before replacing anything.</p></div>
+    <div class="scroll"><div class="rows">${cloud.copies.slice(0, 20).map(c => `<button type="button" class="row" data-a="cloudPick" data-n="${esc(c.name)}"><b>${copyTime(c)}</b>${icon('next', 20)}</button>`).join('') || '<p class="muted">No copies yet.</p>'}</div></div>
+    <button type="button" class="main slim" data-a="closeSheet">Done</button>`,
+
   settings: () => {
     const s = state.settings, left = buildDaysLeft();
     return `<h2>Settings</h2><div class="scroll">
@@ -591,6 +619,7 @@ const SHEETS = {
       <div class="field"><span>Units<br><small class="muted small">Changes the label, not saved numbers</small></span><span class="set"><button type="button" class="pill" data-a="units" data-u="kg" aria-pressed="${WU() === 'kg'}">kg</button><button type="button" class="pill" data-a="units" data-u="lb" aria-pressed="${WU() === 'lb'}">lb</button></span></div>
       <div class="field"><span>Colours</span><span class="set">${[['dark', 'Dark'], ['light', 'Light'], ['auto', 'Auto']].map(([v, t]) => `<button type="button" class="pill" data-a="look" data-v="${v}" aria-pressed="${s.look === v}"${v === 'auto' ? ' aria-label="Auto, match my iPhone"' : ''}>${t}</button>`).join('')}</span></div>
       <div class="field"><span>Gym PIN<br><small class="muted small">${s.gymPin ? 'Shown from Today' : 'Adds a button to Today'}</small></span><button type="button" class="pill" data-a="editPin">${s.gymPin ? 'Change' : 'Add'}</button></div>
+      ${cloudPlugin() ? `<div class="field"><span>iCloud backup<br><small class="muted small">${cloudStatus()}</small></span><button type="button" class="pill" data-a="cloud">Restore</button></div>` : ''}
       <div class="field"><span>Back up<br><small class="muted small">${state.lastBackupAt ? `Last backup ${dateText(state.lastBackupAt)}` : 'Not backed up yet'}</small></span><button type="button" class="pill" data-a="backup">Save a copy</button></div>
       <div class="field"><span>Load a backup or plan</span><button type="button" class="pill" data-a="restore">Choose file</button></div>
       ${ui.hasSafety ? '<div class="field"><span>Data from before the rebuild</span><button type="button" class="pill" data-a="oldData">Restore</button></div>' : ''}
@@ -666,6 +695,7 @@ function complete(){
   tickFrom = null;
   ui.dayPick = null;
   save();
+  autoBackup();
   ui.done = record;
   go(record ? 'done' : 'today');
   if(!record) showToast('Nothing was logged, so nothing was saved');
@@ -801,7 +831,7 @@ const ACTIONS = {
     const c = state.cardioDraft, cal = usesCalories(c.activity);
     state.cardioSessions.unshift({ id: newId('c'), date: new Date().toISOString(), activity: c.activity, minutes: c.minutes, distance: cal ? null : c.distance || null, calories: cal ? c.calories || null : null, rpe: null, notes: '' });
     state.cardioDraft = null;
-    save(); haptic(); go('today'); showToast('Cardio saved');
+    save(); autoBackup(); haptic(); go('today'); showToast('Cardio saved');
   },
 
   month: d => {
@@ -905,6 +935,7 @@ const ACTIONS = {
   settings: async () => {
     try{ ui.hasSafety = !!(await readSafetyCopy()); }catch(e){ ui.hasSafety = false; }
     openSheet('settings');
+    if(cloudPlugin()) loadCopies().then(cloudChanged).catch(() => {});
   },
   restLen: d => { state.settings.restSeconds = Math.max(15, Math.min(600, (state.settings.restSeconds || 60) + +d.d)); changedInSheet(); },
   stepLen: d => { const next = nextStep(defaultStep(), +d.d); if(next !== 'stack') state.settings.progressionIncrement = next; changedInSheet(); },
@@ -923,6 +954,13 @@ const ACTIONS = {
     catch(e){ showToast('Could not make the backup', { long: true }); }
   },
   restore: () => { if(canReplaceData()) document.getElementById('restoreFile').click(); },
+  cloud: () => openSheet('cloud', { back: ui.sheet }),
+  cloudPick: async d => {
+    if(!canReplaceData()) return;
+    showToast('Getting the copy', { long: true });
+    try{ offerRestore(await readCopy(d.n)); }
+    catch(e){ showToast('Could not get that copy. Check your connection', { long: true }); }
+  },
   oldData: async () => {
     if(!canReplaceData()) return;
     try{ offerRestore(parseBackup(await readSafetyCopy())); }
@@ -1088,7 +1126,7 @@ phoneLight.addEventListener('change', () => { if(state) applyLook(); });
 document.addEventListener('visibilitychange', () => {
   if(document.visibilityState === 'visible') fitText();
   if(!state) return;
-  if(document.visibilityState === 'hidden'){ if(state.active || entryTimer) save(); return; }
+  if(document.visibilityState === 'hidden'){ if(state.active || entryTimer) save(); autoBackup(); return; }
   if(ui.view === 'today') render(); else tickRest();
   dailySummary();
 });
@@ -1108,6 +1146,8 @@ async function boot(){
   applyLook();
   render();
   dailySummary();
+  if(hasHistory(state)) autoBackup();
+  else if(cloudPlugin()) loadCopies().then(cloudChanged).catch(() => {});
   if(!restTimer) restTimer = setInterval(tickRest, 250);
 }
 boot();

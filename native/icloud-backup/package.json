@@ -1,0 +1,9 @@
+{
+  "name": "foundry-icloud-backup",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Writes Foundry's backup files to its folder in iCloud Drive.",
+  "files": ["ios/Sources", "Package.swift"],
+  "capacitor": { "ios": { "src": "ios" } },
+  "peerDependencies": { "@capacitor/core": ">=8.0.0" }
+}

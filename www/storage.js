@@ -29,6 +29,7 @@ function defaultState(){
     sessions: [],
     cardioSessions: [],
     blocks: [],           // 5-week blocks, oldest first: { id, start: 'YYYY-MM-DD', a Monday }
+    backupId: null,       // marks this phone's iCloud copies, see backup.js
     dailyShown: null,     // the last date the daily summary was shown
     joined: {},           // lifts that share one history: { otherName: shownName }
     bests: {},

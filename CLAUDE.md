@@ -41,11 +41,12 @@ Local iOS builds are not possible. Tom's Mac runs Big Sur. GitHub Actions does a
 | `app.js` | Screens, taps, rest countdown, service worker registration |
 | `session.js` | Workout logic: start, log, skip, swap, add, set counts, finish. No DOM |
 | `storage.js` | State shape, load, save, migration, history lookups, cardio pace |
-| `backup.js` | Backup, restore, and plan files |
+| `backup.js` | Backup, restore, automatic iCloud backup, and plan files |
 | `plans.js`, `exercise-info.js` | Exercise library, old plan templates (needed by the migration), instructions |
 | `build-info.js` | Build date, written by the workflow |
 | `notify-bridge.js` | Local notifications |
 | `sw-cleanup.js` | Removes stale service workers on native builds |
+| `native/` | Our own iCloud plugin, and the script that turns it on in the build |
 | `tests/run.js` | Headless browser tests |
 | `supabase/` | Old account deletion function. The app no longer uses it |
 
@@ -62,6 +63,7 @@ Scripts are plain globals loaded in the order at the bottom of `index.html`. `ST
 ## Working with Tom
 
 - Be direct. No em dashes in replies or app copy. Use Oxford commas.
+- When Tom needs to do something in GitHub, App Store Connect, or the Apple Developer site, link to the exact page.
 - Read the current code before editing. Do not assume a function exists; grep for it. A previous session shipped a call to an invented function.
 - Permission covers one thing, once. Each merge, build, or database change needs its own yes.
 - Edit in place, keep each change small, and show the verification output.
