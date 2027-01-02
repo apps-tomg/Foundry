@@ -63,6 +63,7 @@ Scripts are plain globals loaded in the order at the bottom of `index.html`. `ST
 ## Working with Tom
 
 - Be direct. No em dashes in replies or app copy. Use Oxford commas.
+- When Tom needs to do something in GitHub, App Store Connect, or the Apple Developer site, link to the exact page.
 - Read the current code before editing. Do not assume a function exists; grep for it. A previous session shipped a call to an invented function.
 - Permission covers one thing, once. Each merge, build, or database change needs its own yes.
 - Edit in place, keep each change small, and show the verification output.
